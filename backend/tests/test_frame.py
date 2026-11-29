@@ -173,6 +173,42 @@ class FrameTestCase(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_commit_does_not_restore_the_previous_listing(self):
+        conn = self._conn()
+        try:
+            context = {
+                "last_listing": {
+                    "product_ids": [99],
+                    "labels": ["Old"],
+                    "query": "old",
+                    "kind": "category",
+                }
+            }
+            frame = self._frame(conn, context)
+            # _remember_listing writes the new listing into the context dict
+            # while the turn runs; commit must keep it, not the snapshot.
+            from cuadra.ai.turn.render import _remember_listing
+
+            _remember_listing(
+                context,
+                [{"id": 1, "name": "Power Bank 10000"}],
+                query="power bank",
+                kind="category",
+            )
+            turn_frame.commit(
+                frame,
+                intent=llm.Intent(intencion="otro", confianza=0.9),
+                product=self._product(conn),
+                generator="table",
+                escalate=False,
+                stage="PRESENTING",
+            )
+            stored = conversations.get_context(conn, 1)
+            self.assertEqual(stored["last_listing"]["product_ids"], [1])
+            self.assertEqual(stored["last_listing"]["query"], "power bank")
+        finally:
+            conn.close()
+
     def test_commit_without_listing_does_not_create_the_key(self):
         conn = self._conn()
         try:

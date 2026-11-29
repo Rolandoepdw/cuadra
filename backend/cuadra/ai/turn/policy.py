@@ -352,6 +352,7 @@ async def _decide(
     product_source: str = "",
     category_request: tuple[str, object] | None = None,
     reference=None,
+    evidence: list[dict] | None = None,
 ) -> tuple[str, bool, str, str | None]:
     """Returns (reply, escalate, generator, escalation_question)."""
     text = last_text if last_text is not None else (inbound["body"] or "")
@@ -743,6 +744,7 @@ async def _decide(
                     "almacén; nunca lo inventes. No repitas el precio si no lo pidió."
                 ),
                 guard_context=guard_context,
+                evidence=evidence,
                 fallback=lambda: _safe_template(
                     conn,
                     conversation,
@@ -804,6 +806,7 @@ async def _decide(
             text,
             extra=extra_queja,
             guard_context=guard_context,
+            evidence=evidence,
         )
         return reply, False, generator, None
 
@@ -849,6 +852,7 @@ async def _decide(
         extra=extra,
         candidates=candidates,
         guard_context=guard_context,
+        evidence=evidence,
     )
     return reply, False, generator, None
 

@@ -361,6 +361,7 @@ def capture_facts(
     *,
     product: dict | None = None,
     source_message_id: int | None = None,
+    clear_product: bool = False,
 ) -> dict[str, str]:
     """Extract deterministic facts from one customer turn.
 
@@ -385,6 +386,16 @@ def capture_facts(
                 source_message_id=source_message_id,
             )
             found[key] = value
+    else:
+        # C-13: a turn that resolves no product must not keep the previous one
+        # pinned in the prompt ("Producto en juego" from two turns ago).
+        if clear_product:
+            conn.execute(
+                "DELETE FROM conversation_facts WHERE conversation_id = ? "
+                "AND fact_key IN (?, ?)",
+                (conversation_id, FACT_PRODUCT_ID, FACT_PRODUCT_NAME),
+            )
+            conn.commit()
 
     zone = catalog.resolve_zone(conn, text)
     if zone is not None:

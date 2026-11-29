@@ -77,6 +77,13 @@ _PROMPT_DISCLOSURE = re.compile(
     re.IGNORECASE,
 )
 
+# C-09: the persona never presents itself as a bot/assistant.
+_BOT_PERSONA = re.compile(
+    r"\b(?:soy\s+(?:(?:un|una|el|la)\s+)?(?:asistente|bot|chatbot|ia|"
+    r"inteligencia\s+artificial)|asistente\s+virtual|soy\s+una\s+ia)\b",
+    re.IGNORECASE,
+)
+
 
 # Especificaciones técnicas: el modelo no puede afirmar un dato de hardware que
 # no esté en `specifications` (prueba #3, F1: "la GPU RTX 4060 es un
@@ -316,6 +323,11 @@ def check_prompt_disclosure(reply: str) -> bool:
     return not _asserts(reply, _PROMPT_DISCLOSURE)
 
 
+def check_persona(reply: str) -> bool:
+    """False when the reply presents itself as a bot, assistant or AI."""
+    return not _asserts(reply, _BOT_PERSONA)
+
+
 def _specs_corpus(context: dict) -> str | None:
     """Specs the reply may use, or None when the spec check does not apply.
 
@@ -437,6 +449,8 @@ def validate_reply(
         return False, "internal_placeholder"
     if not check_prompt_disclosure(reply):
         return False, "prompt_disclosure"
+    if not check_persona(reply):
+        return False, "persona"
     if not check_prices(reply, allowed_prices(context)):
         return False, "price"
     if not check_specs(reply, context):

@@ -152,6 +152,31 @@ class TraceTestCase(unittest.TestCase):
         self.assertIsNone(row["completion_text"])
         self.assertEqual(row["redacted"], 1)
 
+    def test_trace_call_masks_pii_in_sqlite(self):
+        # C-06: the dashboard reads `traces`, not the log file.
+        tracing.trace_call(
+            "pipeline.handle_turn",
+            {
+                "text": (
+                    "me llamo Ana, vivo en Calle 1 #2, "
+                    "mi teléfono es 55500001"
+                )
+            },
+            {"reply": "ok"},
+            ok=True,
+        )
+        conn = db.connect()
+        try:
+            row = conn.execute(
+                "SELECT input_json FROM traces ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+        finally:
+            conn.close()
+        self.assertNotIn("55500001", row["input_json"])
+        self.assertNotIn("Calle 1 #2", row["input_json"])
+        self.assertIn(redact.PHONE, row["input_json"])
+        self.assertIn(redact.ADDRESS, row["input_json"])
+
     def test_purge_removes_only_expired_traces(self):
         conn = db.connect()
         try:

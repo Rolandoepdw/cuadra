@@ -354,7 +354,7 @@ sin push salvo pedido explícito.
 ## 7. Próximo paso
 
 **Hecho:** P0 mecánico (`e951158`), verdad documental (`fb87f23`), contexto
-medido (16K / 12000 / 50) y P1 de medición.
+medido (16K / 12000 / 50), P1 de medición y canal único (Bot API fuera, `55638eb`).
 
 **P1 en números reales:**
 - `eval_tools`: 100 % de selección y argumentos en 6 casos, **0 violaciones**
@@ -366,6 +366,20 @@ medido (16K / 12000 / 50) y P1 de medición.
 - `latency_report` acepta ISO real y el percentil es nearest-rank único.
 - Golden de productos actualizado a `categorias`/`zonas_entrega`.
 
-**Siguiente:** L3.8 mínimo (C-02, C-03, C-04, C-05, C-06, C-09, C-13): listado
-persistido, evidencia en el prompt, negaciones ligadas, `on` que bloquea, PII
-en trazas y saludo sin «asistente».
+**L3.8a ejecutado (2026-11-29):**
+- **C-02:** `commit` conserva el listado nuevo del turno.
+- **C-03:** la evidencia se arma antes de componer y el compositor recibe
+  `EVIDENCIA DE ESTE TURNO`.
+- **C-04:** una negación de catálogo solo se justifica con evidencia de
+  catálogo vacía; `memory.facts: no_facts` ya no sirve.
+- **C-05:** `grounding=on` reintenta una vez con corrección y cae a plantilla
+  determinista; deja eventos `grounding_retry`/`grounding_blocked`.
+- **C-06:** `traces` guarda input/output con PII enmascarada en SQLite.
+- **C-09:** saludo sin «asistente» + guardrail de persona.
+- **C-13:** una sola captura de hechos por turno y el producto viejo se limpia
+  cuando el turno no resuelve producto.
+- Suite: **653 tests OK**.
+
+**Siguiente:** L3.8b (C-07 contrato de tools, C-08 timeout real, C-11 tasas con
+denominador, C-10 NLU enriquecido) y luego cierre operativo (carga, replay y
+runbook).

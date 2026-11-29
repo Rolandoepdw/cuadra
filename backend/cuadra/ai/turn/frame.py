@@ -199,7 +199,13 @@ def commit(
     clear_product: bool = False,
 ) -> None:
     """Persist the turn context; the single write point for `context_json`."""
-    if frame.last_listing is not None:
+    # C-02: `_remember_listing` writes the new listing into the same context
+    # dict while the turn runs. Use that value; `frame.last_listing` is the
+    # snapshot from the start of the turn and would restore the old listing.
+    current = frame.context.get("last_listing")
+    if current is not None:
+        frame.last_listing = Listing.from_dict(current)
+    elif frame.last_listing is not None:
         # Additive key: L3.1 reads it to resolve "esos" and "el segundo".
         frame.context["last_listing"] = frame.last_listing.as_dict()
     _update_context(

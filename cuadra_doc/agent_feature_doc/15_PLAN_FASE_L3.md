@@ -1074,22 +1074,24 @@ Un corte está terminado cuando:
 
 **Estado real (2026-11-29):**
 
-- L3.0–L3.7 están commiteados en `main`; L3.7.1 (contexto de posventa,
+- L3.0–L3.7 están commiteados; L3.7.1 (contexto de posventa,
   memoria, escalaciones y dirección) en `aea8198`; P0 de la auditoría en
-  `e951158`; el contexto en `ac81e2f`/`1b6127f`; P1 de medición en curso.
-- Suite: **643 tests OK**; `check_all.ps1 -SkipBuild` verde; dashboard
-  recompilado con `base: "/"`.
-- `main` está **9 commits por delante de `origin/main`**. No se hace push sin
-  pedido explícito.
-- L3.5 sigue diferido. El grounding `on` sigue siendo telemetría hasta L3.8.
+  `e951158`; contexto en `ac81e2f`/`1b6127f`; P1 en `e308f88`; canal único en
+  `55638eb`; L3.8a en la rama `feat/l3-8-grounding`.
+- Suite: **653 tests OK**; `check_all.ps1` verde; dashboard recompilado.
+- `main` y `development` están en `origin`; no se hace push de la rama de
+  feature hasta el merge.
+- L3.5 sigue diferido. El grounding `on` ya reintenta y bloquea (L3.8a).
 
 **Siguiente orden:**
 
 1. **Canal único (hecho):** Bot API, token, `aiogram`, tests y guía retirados;
    migración `025` deja todo en `userbot` + operador humano.
-2. **L3.8 mínimo:** evidencia en el prompt, `on` que corrige/bloquea,
-   negaciones ligadas y PII redactada en `traces`.
-3. **Cierre:** carga con el modelo, replay de 20 conversaciones, revisión del
+2. **L3.8a (hecho):** evidencia antes de componer, `on` que reintenta/bloquea,
+   negaciones ligadas, PII en `traces`, listado y hechos corregidos.
+3. **L3.8b:** contrato de tools (`output_model`, `redact`, TTL), timeout real y
+   tasas con denominador.
+4. **Cierre:** carga con el modelo, replay de 20 conversaciones, revisión del
    runbook y aprobación del dueño.
 
 ## 18.1 Capacidad y contexto (2026-11-29)

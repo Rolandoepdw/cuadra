@@ -129,5 +129,5 @@ Esperado: `100 % / 100 %` en los **6 casos** del golden de tools, con
 | El TCP no recibe | `telegram_peer_id` en Proveedores; que la cuenta TCP haya escrito al bot |
 | No crea escalación | producto/proveedor activo; fila en `escalations` |
 | Venta atascada | estado en Finanzas; respuesta del TCP; traza `sales.apply_tcp_ack` |
-| «No hay X» sin evidencia | evento `grounding_violation`; en `shadow` no bloquea la respuesta |
+| «No hay X» sin evidencia | evento `grounding_violation`; en `shadow` no bloquea; en `on` reintenta o bloquea (`grounding_retry`/`grounding_blocked`) |
 | El userbot no responde | core y modelo arriba; sesión de Telethon válida (`telegram_login.py`); `CUADRA_TELETHON_API_ID/API_HASH` en `.env` |

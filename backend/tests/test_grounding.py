@@ -44,6 +44,36 @@ class NegativeClaimTests(unittest.TestCase):
         )
         self.assertTrue(report.ok)
 
+    def test_a_memory_empty_item_does_not_ground_a_catalog_negative(self):
+        # C-04: "memory.facts: no_facts" is not evidence about the catalog.
+        evidence = [
+            {"tool": "memory.facts", "empty_reason": "no_facts"},
+            {
+                "tool": "catalog.get",
+                "product_id": 1,
+                "stock": 3,
+                "availability": "in_stock",
+            },
+        ]
+        report = grounding.validate_claims(
+            "No hay laptops", _frame(evidence=evidence)
+        )
+        self.assertFalse(report.ok)
+
+    def test_an_empty_catalog_read_grounds_the_negative(self):
+        evidence = [
+            {
+                "tool": "catalog.search",
+                "query": "laptops",
+                "product_ids": [],
+                "empty_reason": "no_match",
+            }
+        ]
+        report = grounding.validate_claims(
+            "No hay laptops", _frame(evidence=evidence)
+        )
+        self.assertTrue(report.ok)
+
     def test_a_negative_claim_without_an_empty_read_is_a_violation(self):
         evidence = [ToolResult(ok=True, data=[{"id": 1}], source="catalog.search")]
         report = grounding.validate_claims(

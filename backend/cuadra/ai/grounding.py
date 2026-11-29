@@ -176,19 +176,43 @@ def _field(item, key):
     return getattr(item, key, None)
 
 
+def _tool_name(item) -> str:
+    value = _field(item, "tool")
+    if value is None:
+        # ToolResult calls the field `source`; frame evidence uses `tool`.
+        value = _field(item, "source")
+    return str(value or "")
+
+
+_CATALOG_TOOLS = ("catalog.search", "catalog.list_category", "catalog.get")
+
+
 def _has_empty_evidence(frame, claim: Claim) -> bool:
-    """A negative claim is grounded by an empty read or a zero-stock read."""
-    for item in getattr(frame, "evidence", []) or []:
+    """A negative product claim is grounded by an empty *catalog* read.
+
+    C-04: a `memory.facts: no_facts` or `sales.status: no_sale` item says
+    nothing about the catalog; it must never justify "no hay laptops".
+    """
+    catalog_items = [
+        item
+        for item in (getattr(frame, "evidence", []) or [])
+        if _tool_name(item) in _CATALOG_TOOLS
+    ]
+    if not catalog_items:
+        return False
+    for item in catalog_items:
         if _field(item, "empty_reason"):
-            return True
+            continue
         if _field(item, "availability") == "out_of_stock":
-            return True
+            continue
         if _field(item, "available") is False:
-            return True
+            continue
         stock = _field(item, "stock")
         if stock is not None and int(stock) <= 0:
-            return True
-    return False
+            continue
+        # A catalog read with stock contradicts the negative claim.
+        return False
+    return True
 
 
 def _has_tool(frame, *tools: str) -> bool:
