@@ -9,14 +9,16 @@ Two responsibilities, both deterministic and testable without the model:
   records a PENDING_REVIEW mutation.
 
 `resume_escalations` closes the loop: it answers every waiting client of the
-product (deduplicated by conversation) using a vetted summary, never raw TCP
-text.
+product (deduplicated by conversation) using a model-composed reply when
+available, with a deterministic fallback. Raw TCP questions/complaints are never
+forwarded.
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
-from cuadra.ai import guardrails, offers, prompts, retrieval
+from cuadra.ai import guardrails, llm, offers, prompts, retrieval, tracing
 from cuadra.domain import catalog, conversations, escalations, events
 
 CASE_ID_PATTERN = re.compile(
@@ -410,15 +412,21 @@ def _answer_currencies_ok(text: str, product: dict | None) -> bool:
 def _customer_answers(
     answer: str | None, summary: str | None, product: dict | None
 ) -> list[str]:
-    """Complete TCP answer first, then the model summary (H-22).
+    """Pick the richer, customer-safe text (H-22 + natural reply).
 
-    The extractor summary is a paraphrase and used to drop details the supplier
-    did answer (maletín, recetario, garantía). The raw answer is preferred when
-    it survives sanitisation; the summary remains the fallback for text that
-    cannot be shown verbatim (internal terms, foreign currency, bad price).
+    The full TCP answer keeps details the summary may drop (maletín, garantía),
+    but a one-word or fragment answer is not a customer reply. If the raw answer
+    is very short and the summary is longer, the summary wins; otherwise the
+    complete raw answer is preferred. Both still pass sanitisation.
     """
+    values = [answer, summary]
+    if answer and summary:
+        raw_words = len(_sanitize_customer_text(answer).split())
+        summary_words = len(_sanitize_customer_text(summary).split())
+        if raw_words <= 3 and summary_words > raw_words:
+            values = [summary, answer]
     candidates: list[str] = []
-    for value in (answer, summary):
+    for value in values:
         if not looks_like_answer(value):
             continue
         clean = _sanitize_customer_text(value)
@@ -463,6 +471,102 @@ def _customer_reply(
     # Ningún candidato utilizable: ni una queja del TCP ni un dato con moneda
     # ajena se reenvían. Se dice la verdad: el dato sigue pendiente.
     return prompts.TEMPLATES["escalation_unconfirmed"].format(producto=product_name)
+
+
+def _meaningful_tokens(text: str) -> set[str]:
+    normalized = unicodedata.normalize("NFKD", (text or "").lower())
+    normalized = "".join(
+        char for char in normalized if not unicodedata.combining(char)
+    )
+    return {
+        token
+        for token in re.findall(r"[a-z0-9]+", normalized)
+        if token not in _STOPWORDS and (len(token) >= 4 or token.isdigit())
+    }
+
+
+def _facts_preserved(source: str, composed: str) -> bool:
+    """Reject a paraphrase that dropped most of the supplier's concrete data."""
+    source_tokens = _meaningful_tokens(source)
+    if len(source_tokens) < 3:
+        return True
+    composed_tokens = _meaningful_tokens(composed)
+    return len(source_tokens & composed_tokens) / len(source_tokens) >= 0.6
+
+
+async def compose_customer_reply(
+    product: dict | None,
+    *,
+    question: str | None,
+    answer: str | None,
+    summary: str | None,
+    conversation_id: int | None = None,
+) -> str | None:
+    """Turn the TCP answer into a natural customer reply, not a copy-paste.
+
+    The model may only use the supplier's answer/summary; guardrails still
+    validate price, specs and internal terms. Returns None on any failure so the
+    caller keeps the deterministic `_customer_reply` fallback.
+    """
+    clean_answer = (answer or "").strip()
+    clean_summary = (summary or "").strip()
+    if clean_answer and not looks_like_answer(clean_answer):
+        clean_answer = ""
+    if clean_summary and not looks_like_answer(clean_summary):
+        clean_summary = ""
+    if not clean_answer and not clean_summary:
+        return None
+
+    messages = [
+        {"role": "system", "content": prompts.ESCALATION_REPLY_PROMPT},
+        {
+            "role": "user",
+            "content": (
+                f"Pregunta del cliente: {question or 'No disponible'}\n"
+                f"Respuesta del almacén: {clean_answer or 'No disponible'}\n"
+                f"Resumen: {clean_summary or 'No disponible'}"
+            ),
+        },
+    ]
+    try:
+        raw = await llm.chat(
+            messages,
+            temperature=0.2,
+            purpose="escalation_reply",
+            conversation_id=conversation_id,
+        )
+    except Exception:  # noqa: BLE001 - a failed compose uses the fallback
+        return None
+
+    text = " ".join((raw or "").split()).strip()
+    if not text:
+        return None
+
+    # Match `_customer_reply`: validate prices but do not block a specification
+    # the supplier just supplied (the catalog may not have it yet).
+    prices = (
+        [{"amount": product["price"], "currency": product["currency"]}]
+        if product
+        else []
+    )
+    context = {"quoted_prices": prices}
+    ok, reason = guardrails.validate_reply(text, context)
+    if ok and clean_answer and not _facts_preserved(clean_answer, text):
+        ok, reason = False, "facts_dropped"
+    tracing.trace_call(
+        "tcp.compose_customer_reply",
+        {
+            "question": question,
+            "answer": clean_answer,
+            "summary": clean_summary,
+        },
+        {"reply": text, "guard_ok": ok, "guard_reason": reason},
+        ok=ok,
+        error=None if ok else reason,
+        error_type=None if ok else "guardrail",
+        conversation_id=conversation_id,
+    )
+    return text if ok else None
 
 
 def _operator_decision_reply(product: dict | None, kind: str) -> str:
@@ -556,12 +660,15 @@ def resume_escalations(
     answer: str,
     summary: str | None = None,
     escalation_ids: list[int] | None = None,
+    customer_reply: str | None = None,
 ) -> list[tuple[int, int]]:
     """Resolve the escalation(s) tied to this answer and notify each client once.
 
     `escalation_ids` limits the resumption to the escalation the TCP actually
     answered. Without it (a catalog mutation) every open escalation of the
     product is resumed, which is the desired behavior for a price/stock update.
+    `customer_reply` is an optional model-composed reply; when absent, the
+    deterministic `_customer_reply` fallback is used.
     Returns `(conversation_id, outbound_message_id)` pairs for the caller to
     enqueue `send_message` jobs.
     """
@@ -587,7 +694,7 @@ def resume_escalations(
     for escalation in open_rows:
         grouped.setdefault(int(escalation["conversation_id"]), []).append(escalation)
 
-    reply = _customer_reply(product, summary, answer=answer)
+    reply = customer_reply or _customer_reply(product, summary, answer=answer)
     sends: list[tuple[int, int]] = []
     for conversation_id, group in grouped.items():
         conversation = conversations.get_conversation(conn, conversation_id)

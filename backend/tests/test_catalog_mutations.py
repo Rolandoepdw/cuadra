@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, patch
 
 from cuadra import config, db
 from cuadra.ai import handlers, ingest, offers, tcp_extractor, tcp_triage
+from cuadra.ai.turn import policy
 from cuadra.domain import catalog, catalog_mutations, conversations
 from cuadra.domain import escalations
 from cuadra.domain.errors import Conflict, Invalid
@@ -518,8 +519,94 @@ class TestCustomerAnswer(Phase4Fixture):
             "garantía",
         )
 
+    def test_the_escalation_question_quotes_the_customer(self):
+        text = policy._escalation_question(
+            self.product(1), "cuanto pesa, viene con pesos extras", ["peso"]
+        )
+        self.assertIn("cuanto pesa", text)
+        self.assertIn("pesos extras", text)
+        self.assertIn("peso", text)
+
+    def test_a_one_word_tcp_answer_uses_the_summary(self):
+        body = tcp_triage._customer_reply(
+            self.product(1),
+            "Tiene 6 meses de garantía.",
+            answer="Sí.",
+        )
+        self.assertIn("6 meses", body)
+
+    def test_compose_customer_reply_uses_the_model(self):
+        with patch(
+            "cuadra.ai.llm.chat",
+            new=AsyncMock(return_value="El mouse pesa 200 g."),
+        ) as chat:
+            body = asyncio.run(
+                tcp_triage.compose_customer_reply(
+                    self.product(1),
+                    question="¿cuánto pesa?",
+                    answer="pesa 200 g",
+                    summary="",
+                )
+            )
+        self.assertEqual(body, "El mouse pesa 200 g.")
+        chat.assert_awaited_once()
+
+    def test_compose_customer_reply_rejects_a_tcp_question(self):
+        body = asyncio.run(
+            tcp_triage.compose_customer_reply(
+                self.product(1),
+                question="¿cuánto pesa?",
+                answer="¿peso total o peso extra?",
+                summary="",
+            )
+        )
+        self.assertIsNone(body)
+
+    def test_compose_customer_reply_drops_internal_terms(self):
+        with patch(
+            "cuadra.ai.llm.chat",
+            new=AsyncMock(return_value="Mi comisión es 5 USD."),
+        ):
+            body = asyncio.run(
+                tcp_triage.compose_customer_reply(
+                    self.product(1),
+                    question="¿cuánto pesa?",
+                    answer="pesa 200 g",
+                    summary="",
+                )
+            )
+        self.assertIsNone(body)
+
+    def test_compose_customer_reply_rejects_a_paraphrase_that_dropped_facts(self):
+        answer = "Trae maletín y 6 meses de garantía. Me quedan 2 unidades."
+        with patch(
+            "cuadra.ai.llm.chat",
+            new=AsyncMock(return_value="Me quedan 2 unidades."),
+        ):
+            body = asyncio.run(
+                tcp_triage.compose_customer_reply(
+                    self.product(1),
+                    question="¿qué trae?",
+                    answer=answer,
+                    summary="",
+                )
+            )
+        self.assertIsNone(body)
+
 
 class TestTcpHandler(Phase4Fixture):
+    def setUp(self):
+        super().setUp()
+        # Unit tests must not depend on a live model server.
+        from cuadra.ai import llm
+
+        self._llm_patch = patch(
+            "cuadra.ai.llm.chat",
+            new=AsyncMock(side_effect=llm.LLMUnavailable("offline test")),
+        )
+        self._llm_patch.start()
+        self.addCleanup(self._llm_patch.stop)
+
     def _message(self, body: str, message_id: int = 20) -> int:
         self.conn.execute(
             """INSERT INTO messages (id, conversation_id, direction, author, type, body)

@@ -2756,9 +2756,12 @@ class ConversationPolishTests(Phase1TestCase):
             ),
         )
         question = self._rows("SELECT question FROM escalations")[0]["question"]
-        self.assertIn("procesador", question)
-        self.assertNotIn("microprocesador", question)
-        self.assertEqual(question.count("procesador"), 1)
+        # The client's own words are quoted; the deduplicated slot list is what
+        # must not repeat "microprocesador".
+        self.assertIn("Que microprocesador tiene", question)
+        self.assertIn("Necesito confirmar: procesador", question)
+        self.assertNotIn("Necesito confirmar: microprocesador", question)
+        self.assertEqual(question.count("Necesito confirmar: procesador"), 1)
 
     # ------------------------------------------- F16 (specs inventadas)
 

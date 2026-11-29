@@ -295,6 +295,26 @@ def _asked_detail_topics(text: str, labels: list[str]) -> set[str]:
     return topics
 
 
+def _escalation_question(product: dict, text: str | None, missing: list[str]) -> str:
+    """Ask the TCP with the customer's own words, not just the slot name.
+
+    "necesita saber: peso" made the warehouse reply "a q se refiere". Quoting
+    the original message gives it the context and avoids a clarification loop.
+    """
+    quoted = " ".join((text or "").split())
+    if len(quoted) > 220:
+        quoted = quoted[:217].rstrip() + "…"
+    detail = ", ".join(missing)
+    if quoted:
+        return (
+            f'El cliente pregunta por {product["name"]}: "{quoted}". '
+            f"Necesito confirmar: {detail}."
+        )
+    return (
+        f"El cliente pregunta por {product['name']} y necesita saber: {detail}."
+    )
+
+
 def _confirms(text: str, intent=None) -> bool:
     """True when the customer accepts the order, not just mentions it.
 
@@ -676,11 +696,7 @@ async def _decide(
             )
             if missing:
                 # Se responde lo que sí hay y se escala solo lo que falta.
-                pregunta = (
-                    f"El cliente pregunta sobre {product['name']} y necesita "
-                    f"saber: {', '.join(missing)}. ¿Me confirma ese dato para "
-                    "pasárselo?"
-                )
+                pregunta = _escalation_question(product, text, missing)
                 return reply, True, generator, pregunta
             return reply, False, generator, None
 
@@ -762,11 +778,7 @@ async def _decide(
         guard_context = _guard_context(
             product, None, context, product_source=product_source
         )
-        pregunta = (
-            f"El cliente pregunta sobre {product['name']} y necesita saber: "
-            + ", ".join(datos_proveedor)
-            + ". ¿Me confirma ese dato para pasárselo?"
-        )
+        pregunta = _escalation_question(product, text, datos_proveedor)
         reply, generator = _safe_template(
             conn,
             conversation,

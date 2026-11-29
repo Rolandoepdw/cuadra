@@ -410,7 +410,12 @@ medido (16K / 12000 / 50), P1 de medición y canal único (Bot API fuera, `55638
   documenta como post-hoc; métricas con denominador (`*_rate`, `turns_today`).
 - **H-10:** el seed fija exactamente Playa + Marianao, así «Centro no cubierto»
   no depende de un seed anterior.
-- Suite: **666 tests OK**; `check_all.ps1` verde (tests, tipos y build).
+- **Escalación (2026-11-29):** la pregunta al TCP incluye la frase original del
+  cliente; la plantilla ya no repite la aclaración; la respuesta al cliente se
+  redacta con el modelo a partir de la pregunta + respuesta + resumen, con
+  verificación de que no se pierdan datos y fallback determinista. Una pregunta
+  del TCP sigue sin reenviarse al cliente.
+- Suite: **672 tests OK**; `check_all.ps1` verde (tests, tipos y build).
 
 **Siguiente:** C-10 (NLU enriquecido), carga/replay y decisión de merge
 `development → main`.

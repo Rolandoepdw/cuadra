@@ -1612,6 +1612,16 @@ async def tcp_process(payload: dict) -> None:
             job_id=payload.get("job_id"),
         )
 
+        # Compose the customer-facing reply once, from the original question and
+        # the supplier's answer. `None` means the deterministic fallback stays.
+        composed_reply = await tcp_triage.compose_customer_reply(
+            product,
+            question=escalation.get("question") if escalation else None,
+            answer=answer,
+            summary=extraction.customer_answer_summary if extraction else None,
+            conversation_id=conversation_id,
+        )
+
         mutation = None
         if extraction is not None and extraction.has_catalog_update:
             mutation = catalog_mutations.apply_tcp_update(
@@ -1634,6 +1644,7 @@ async def tcp_process(payload: dict) -> None:
                     supplier_id=supplier_id,
                     answer=answer,
                     summary=extraction.customer_answer_summary,
+                    customer_reply=composed_reply,
                 )
             # PENDING_REVIEW: the escalation stays ANSWERED until the operator
             # approves or rejects it; the audit panel already flagged it.
@@ -1659,6 +1670,7 @@ async def tcp_process(payload: dict) -> None:
                     else clean_answer
                 ),
                 escalation_ids=[int(escalation["id"])],
+                customer_reply=composed_reply,
             )
 
         _mark_tcp_processed(

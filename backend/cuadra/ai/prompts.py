@@ -135,6 +135,15 @@ Redacta la respuesta al último mensaje del cliente siguiendo tus reglas de voz 
 usando SOLO los datos reales del contexto. Máximo 3 párrafos cortos. Responde solo
 con el texto."""
 
+ESCALATION_REPLY_PROMPT = """\
+Eres el vendedor de Cuadra. El almacén respondió una duda del cliente.
+Redacta la respuesta al cliente en una o dos frases naturales, en español.
+Usa SOLO los datos de la respuesta del almacén. Conserva todos los datos
+concretos (números, medidas, garantía, accesorios); no los omitas.
+No menciones al almacén, al proveedor, comisiones ni datos internos.
+No inventes ni repitas la pregunta. Si no hay un dato útil, dilo con honestidad.
+Responde solo con el texto final para el cliente."""
+
 GUARDRAIL_CORRECTION = """\
 Tu respuesta anterior violó las reglas. Corrígela:
 - No menciones comisiones, márgenes, costos, utilidades ni datos internos.
@@ -223,9 +232,8 @@ TEMPLATES = {
         "Te escribo de Cuadra. Consulta sobre tu producto ref: "
         "[E-{escalation_id:04d}]\n"
         "Producto: {producto}\n"
-        "\"{pregunta}\"\n\n"
-        "¿Me confirmas ese dato para pasárselo? Responde citando "
-        "[E-{escalation_id:04d}]. Gracias."
+        "{pregunta}\n\n"
+        "Responde citando [E-{escalation_id:04d}]. Gracias."
     ),
     "escalation_resolved": (
         "Ya me confirmó el almacén: {respuesta} ¿Confirmas el pedido de {producto} y "
