@@ -336,15 +336,14 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
 
 ## 6. Orden de ejecución propuesto
 
-1. **Corte P0** (una sesión): A-01, B-01, D-01, D-02, H-03. Tests nuevos y
-   suite verde.
-2. **Corte P0/P1 de medición** (una sesión): H-01, H-02, H-04, H-08, A-04,
-   A-05, A-09, A-12. Así las métricas vuelven a ser creíbles antes de tocar
-   el agente.
-3. **Corte de dinero/anti-baneo** (una sesión): B-02, B-03, B-04, D-03–D-07.
-4. **L3.8 mínimo** (una sesión): C-02, C-03, C-04, C-05, C-06, C-09, C-13.
-5. **Verdad documental** (una sesión): F-01–F-06, G-02–G-07, G-18, y las
-   correcciones de estado/git de 15 y del README del agente.
+1. **P0 mecánico** (hecho, `e951158`): A-01, B-01, D-01, H-03, A-04 y E-02.
+   D-02 queda para un corte con diseño.
+2. **Verdad documental** (hecho, `fb87f23`): F-01–F-06, G-02–G-07, G-18, README,
+   plan 15, guía 16, runbook y docs de estado.
+3. **P1 de medición** (siguiente): H-01, H-02, H-04 y H-08.
+4. **D-02 (identidad):** separar conversaciones por identidad (migración,
+   ingesta y envío).
+5. **L3.8 mínimo:** C-02, C-03, C-04, C-05, C-06, C-09, C-13.
 6. **Resto P2/P3** por área, sin mezclar con L3.8.
 
 Cada corte: test primero, `check_all.ps1 -SkipBuild` verde, commit pequeño y
@@ -352,7 +351,11 @@ sin push salvo pedido explícito.
 
 ## 7. Próximo paso
 
-No se ha tocado código en este triage. El siguiente corte recomendado es el
-**P0** (A-01, B-01, D-01, D-02, H-03), que son seguridad, dinero, cuenta y
-repetibilidad del runbook. Después se decide si el corte de medición va antes
-o después de L3.8.
+**Hecho:** P0 mecánico (`e951158`), verdad documental (`fb87f23`) y ajuste de
+contexto (`f93c9fc`: 30 mensajes / 6000 tokens, sin subir VRAM).
+
+**Siguiente:** P1 de medición (H-01, H-02, H-04, H-08) para que el «100 %» y
+las latencias vuelvan a significar algo. Después, D-02 con diseño y L3.8
+mínimo. El cambio de `LLM_CTX` a 12K es un experimento aparte: hay ~264 MiB
+libres y el KV de 8K usa ~128 MiB; se mide con `nvidia-smi` y p95 antes de
+subirlo por defecto.
