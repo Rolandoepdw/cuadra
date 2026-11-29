@@ -115,8 +115,8 @@ New-Item -ItemType Directory -Path $env:CUADRA_DATA_DIR -Force | Out-Null
 | `group_categories` | 8 mapeos grupo → categoría |
 | `group_zones` | 68 mapeos grupo → zona |
 | `supplier_delivery_zones` | 20 mapeos TCP → zona |
-| `products` | 32 productos fake (31 `ACTIVE` + 1 `OUT_OF_STOCK`) |
-| `broadcasts` | 25 difusiones (24 `SCHEDULED` habilitadas + 1 deshabilitada) |
+| `products` | 41 productos fake (39 `ACTIVE`, 1 `OUT_OF_STOCK`, 1 `PAUSED`: Router WiFi 6) |
+| `broadcasts` | 33 difusiones |
 | `broadcast_group_links` | 16 selecciones manuales de grupos |
 
 Los productos y difusiones propios del usuario **no** se siembran: el seed solo trae su catálogo demo. La data real que sí se respeta es la de canales, grupos, TCP y zonas.

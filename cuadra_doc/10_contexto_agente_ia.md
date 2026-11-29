@@ -1,18 +1,20 @@
 ---
 tipo: contexto_auditoria
 proyecto: Cuadra
-estado: Fase 1 implementada (Hitos 1–7); ventas y actualización de catálogo por TCP, no implementadas
-actualizado: 2026-11-02
+estado: histórico (2026-11); no es especificación vigente
+actualizado: 2026-11-29
 tags: [agente-ia, contexto, memoria, ventas, tcp, auditoria, arquitectura]
 ---
 
 # 10 — Contexto de Cuadra para auditar y mejorar el Agente IA
 
-> **Nota de revisión (2026-11-03):** este brief alimentó la propuesta de
-> `cuadra_doc/agent_feature_doc/`. Esa propuesta fue revisada contra el código real y
-> corregida y aprobada; el veredicto, las decisiones y las fases están en
-> `agent_feature_doc/05_VIABILIDAD_Y_CAMBIOS_REQUERIDOS.md`. Este documento se conserva
-> como contexto histórico, no como especificación vigente.
+> **Nota de revisión (2026-11-29):** este brief alimentó la propuesta de
+> `cuadra_doc/agent_feature_doc/` y **no describe el sistema actual**. Ventas,
+> paneles, herramientas L3 y contexto ya cambiaron: la referencia vigente es
+> `01_arquitectura.md` §6.1 y `agent_feature_doc/15_PLAN_FASE_L3.md`. En
+> particular, las cifras de ventana de contexto de este documento (~12
+> mensajes / 2.5K tokens) son históricas; hoy son 30 mensajes y 6000 tokens
+> sobre una ventana de 8K.
 
 > **Para la IA revisora:** este documento es un brief técnico, no un manual de usuario.
 > Describe lo que existe hoy, lo que se intentó, las restricciones reales y los puntos

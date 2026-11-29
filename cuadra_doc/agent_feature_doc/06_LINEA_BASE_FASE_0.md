@@ -9,6 +9,10 @@ tags: [fase-0, golden-set, metricas, bake-off, bonsai]
 
 # 06 — Línea base de la Fase 0
 
+> **Nota (2026-11-29):** medición histórica. El modelo Bonsai ya no está
+> instalado (hoy Nemotron 4B) y el contexto actual es 30 mensajes / 6000 tokens;
+> las cifras de esta línea base no describen la configuración vigente.
+
 > Medición del agente con el golden set sintético, **sin tocar la base real ni la
 > operación**. El informe detallado (JSON) queda en
 > `backend/data/logs/eval_bonsai_baseline.json`, que está gitignored porque es salida

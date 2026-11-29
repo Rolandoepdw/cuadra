@@ -1,3 +1,8 @@
+> **Documento histórico (2026-10).** Es el prompt inicial de diseño, no la
+> especificación vigente. n8n, Ollama y WhatsApp como canal principal fueron
+> descartados; la arquitectura actual está en `01_arquitectura.md` y las
+> decisiones en `00_decisiones.md`.
+
 Aquí tienes el archivo Markdown estructurado con formato nativo para **Obsidian** (incluyendo metadatos YAML, etiquetas, tablas, callouts y diagramas lógicos). 
 
 Copia todo el contenido a continuación y guárdalo como `Contexto_Proyecto_Gestor_IA.md` dentro de tu Vault de Obsidian.

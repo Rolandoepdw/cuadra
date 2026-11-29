@@ -2,8 +2,8 @@
 tipo: plan_implementacion
 proyecto: Cuadra
 modulo: agente_ia
-estado: L3.0 y L3.1 implementados y mergeados en main — sin push
-revisado: 2026-11-19
+estado: L3.0–L3.7 y P0 de auditoría commiteados en main — sin push
+revisado: 2026-11-29
 tags: [plan, L3, orquestador, tools, catalogo, grounding, evaluacion]
 ---
 
@@ -144,8 +144,10 @@ y dejar el marco del turno listo para el catálogo. **Sin cambiar respuestas.**
    - `handle_turn` se mueve aquí y `pipeline.handle_turn` queda como alias.
    - `handle_incoming` y `maybe_summarize` se mantienen en la fachada.
    - Traza raíz `pipeline.handle_turn` (nombre actual, para no romper el
-     dashboard) + trazas hijas `orchestrator.assemble`, `orchestrator.plan`,
-     `orchestrator.read`, `orchestrator.decide`, `orchestrator.compose`.
+     dashboard) + trazas hijas `orchestrator.assemble`, `orchestrator.interpret`,
+     `orchestrator.tool_plan`, `orchestrator.resolve`, `orchestrator.plan`,
+     `orchestrator.decide`, `orchestrator.compose`, `orchestrator.persist`.
+     (`orchestrator.read` no se emite: no hay lecturas planificadas que trazar.)
    - Watchdog con `asyncio.wait_for` y cancelación limpia.
 
 2. `ai/turn/frame.py`
@@ -190,11 +192,11 @@ y dejar el marco del turno listo para el catálogo. **Sin cambiar respuestas.**
      esqueleto de negaciones. `agent.grounding.mode=shadow` por defecto.
 
 9. `config.py`
-   - `AGENT_TURN_WATCHDOG_S = 180` (`0` desactiva).
-   - `AGENT_TOOLS_MODE = "off"`.
-   - `AGENT_TOOLS_CACHE_TTL_S = 0`.
-   - `AGENT_GROUNDING_MODE = "shadow"`.
-   - `AGENT_TOOL_TIMEOUT_S = 5`.
+   - `CUADRA_AGENT_TURN_WATCHDOG_S = 180` (`0` desactiva).
+   - `CUADRA_AGENT_TOOLS_MODE = "off"`.
+   - `CUADRA_AGENT_TOOLS_CACHE_TTL_S = 0`.
+   - `CUADRA_AGENT_GROUNDING_MODE = "shadow"`.
+   - `CUADRA_AGENT_TOOL_TIMEOUT_S = 5`.
 
 10. Tests nuevos
     - `tests/test_orchestrator.py`: fases, una respuesta por turno, watchdog.
@@ -231,7 +233,7 @@ y dejar el marco del turno listo para el catálogo. **Sin cambiar respuestas.**
 
 ### 4.5 Estado de implementación (2026-11-19)
 
-Implementado en la rama `feat/l3-0-orchestrator`, sin commit ni push todavía.
+Implementado, commiteado (`9bc5076`) y mergeado a `main`.
 
 **Archivos nuevos:**
 
@@ -257,9 +259,9 @@ privadas que usan los tests).
 
 **Cambios de soporte:**
 
-- `config.py`: `AGENT_TURN_WATCHDOG_S=180`, `AGENT_TOOLS_MODE=off`,
-  `AGENT_TOOLS_CACHE_TTL_S=0`, `AGENT_GROUNDING_MODE=shadow`,
-  `AGENT_TOOL_TIMEOUT_S=5`.
+- `config.py`: `CUADRA_AGENT_TURN_WATCHDOG_S=180`, `CUADRA_AGENT_TOOLS_MODE=off`,
+  `CUADRA_AGENT_TOOLS_CACHE_TTL_S=0`, `CUADRA_AGENT_GROUNDING_MODE=shadow`,
+  `CUADRA_AGENT_TOOL_TIMEOUT_S=5`.
 - `prompts.py`: plantilla `turn_timeout` («Ahora mismo no puedo confirmarte ese
   dato. Dame un momento y te respondo.»), sin placeholders.
 - Watchdog: al dispararse registra el evento `turn_timeout`, devuelve la
@@ -375,8 +377,8 @@ Notas:
    - relevancia contra la consulta y la categoría (0.60),
    - solapamiento de tokens del nombre (0.25),
    - frase exacta en el nombre (0.10),
-   - disponibilidad (0.05): **solo desempata**, no mete productos que no
-     coinciden.
+   - disponibilidad: **segundo criterio de orden, sin peso**; no mete productos
+     que no coinciden.
 5. **Deduplicar** por `product_id`; la categoría primaria manda.
 6. **Cortar por relevancia, no por número.** Solo entran productos que
    pertenecen a la categoría ganadora o cuyo nombre cubre los calificadores de la
@@ -493,8 +495,8 @@ pero la tool de cobertura es de L3.2.
 
 ### 5.9 Estado de implementación (2026-11-19)
 
-Implementado en `feat/l3-0-orchestrator` y mergeado a `main` (`8b52c14`),
-sin push todavía.
+Implementado en `feat/l3-0-orchestrator` y mergeado a `main` (`8b52c14`);
+L3.0–L3.6 ya están pusheados. El estado de git al día está en §18.
 
 **Datos y dominio:**
 
@@ -532,7 +534,7 @@ sin push todavía.
 - `ai/offers.py`: `detect` acepta `product_ids` y `query`.
 - `ai/grounding.py`: una negación se sustenta con `empty_reason`, con
   `availability="out_of_stock"` o con stock 0; «no hay problema» no cuenta.
-- `config.py`: `AGENT_TOOLS_CATALOG_MODE=off` (solo gobierna las tools que
+- `config.py`: `CUADRA_AGENT_TOOLS_CATALOG_MODE=off` (solo gobierna las tools que
   proponga el modelo en L3.6; la ruta determinista lee el dominio directamente).
 
 **Tests:**
@@ -616,7 +618,7 @@ nunca convierte eso en una fecha estimada por el modelo.
 - `ai/grounding.py`: una afirmación de estado exige `sales.status`; una de
   cobertura exige `zones.check`/`zones.list`; una fecha exige
   `logistics.eta` con `source="tcp"`. Sigue en `shadow`.
-- `config.py`: `AGENT_TOOLS_SALES_MODE=off` (solo gobierna las tools que
+- `config.py`: `CUADRA_AGENT_TOOLS_SALES_MODE=off` (solo gobierna las tools que
   proponga el modelo en L3.6).
 - Tests: `tests/test_sales_tools.py` (26) más un caso de turno que verifica la
   evidencia. Suite completa: **580 tests OK**; `check_all.ps1 -SkipBuild` en
@@ -669,7 +671,7 @@ nunca convierte eso en una fecha estimada por el modelo.
   coincide con esos patrones y nunca se bloquea. Sigue en `shadow`.
 - `ai/tools/base._trace` redacta teléfonos, correos y direcciones del resultado
   de la tool antes de escribir la traza (D7); el resto del trazado no cambia.
-- `config.py`: `AGENT_TOOLS_MEMORY_MODE=off`.
+- `config.py`: `CUADRA_AGENT_TOOLS_MEMORY_MODE=off`.
 - Tests: `tests/test_memory_tools.py` (17): hechos, corrección, perfil entre
   conversaciones, resumen, evidencia sin valores y PII en trazas.
 - Suite completa: **597 tests OK**; `check_all.ps1 -SkipBuild` en verde.
@@ -710,7 +712,7 @@ nunca convierte eso en una fecha estimada por el modelo.
   respondido» exige una consulta PENDING. Una oferta condicional («lo consulto
   con el almacén») y un futuro («te confirmo en un rato») no cuentan como
   afirmación. Sigue en `shadow`.
-- `config.py`: `AGENT_TOOLS_ESCALATIONS_MODE=off`.
+- `config.py`: `CUADRA_AGENT_TOOLS_ESCALATIONS_MODE=off`.
 - Tests: `tests/test_escalation_tools.py` (17): estado, pendientes, no
   duplicado y grounding de las tres afirmaciones.
 - Suite completa: **614 tests OK**; `check_all.ps1 -SkipBuild` en verde.
@@ -795,7 +797,7 @@ mide en `shadow`; solo después se enciende.
 - `llm.plan_tools(messages, allowed_tools)` pide al modelo una lista de
   `ToolCall` con JSON Schema; recibe nombre, descripción y esquema de entrada de
   cada tool, nunca SQL ni el catálogo.
-- El orquestador llama al planner solo si `AGENT_TOOLS_MODE` y el modo del
+- El orquestador llama al planner solo si `CUADRA_AGENT_TOOLS_MODE` y el modo del
   dominio están en `shadow`/`on`. `off` no llama al modelo.
 - `shadow`: registra `orchestrator.tool_plan` y compara la propuesta con las
   lecturas deterministas (`orchestrator.tool_plan_shadow`); la respuesta no
@@ -814,8 +816,8 @@ mide en `shadow`; solo después se enciende.
   del turno (conversación, producto, pedido, último listado) y el código rellena
   los ids omitidos; el modelo solo elige la tool y el argumento de texto.
 - El default sigue en `off` para no añadir una llamada al modelo a cada turno.
-  Para encenderlo: `AGENT_TOOLS_MODE=shadow` (o `on`) y el modo del dominio
-  (`AGENT_TOOLS_CATALOG_MODE`, `..._SALES_MODE`, `..._MEMORY_MODE`,
+  Para encenderlo: `CUADRA_AGENT_TOOLS_MODE=shadow` (o `on`) y el modo del dominio
+  (`CUADRA_AGENT_TOOLS_CATALOG_MODE`, `..._SALES_MODE`, `..._MEMORY_MODE`,
   `..._ESCALATIONS_MODE`). Se puede volver a `off` por turno sin reiniciar el
   flujo.
 
@@ -838,7 +840,7 @@ mide en `shadow`; solo después se enciende.
 
 ### 11.2 Criterios de aceptación
 
-- [x] Todas las métricas de L3.1–L3.6 medidas y documentadas.
+- [ ] Todas las métricas de L3.1–L3.6 medidas y documentadas. **Medidas:** tools 100 % en 6 casos, grounding 15/15, referencias 8/8, NLU 60/61. **Pendientes:** `grounding_violation_rate` y `watchdog_rate` con muestra real.
 - [x] `check_all.ps1 -SkipBuild` verde.
 - [ ] Runbook probado por alguien que no escribió el código.
 - [ ] Sin regresiones en 20 conversaciones reales.
@@ -866,7 +868,7 @@ mide en `shadow`; solo después se enciende.
     set acepta `consulta_dato` como alternativa para una petición de catálogo.
   - Composición: 0 fugas, 0 palabras de bot, 0 precios inventados.
   - p95 de latencia: 3070 ms (informativo).
-- Suite: **624 tests OK**; `check_all.ps1 -SkipBuild` en verde.
+- Suite: **636 tests OK** (629 tras L3.7.1 y 7 de P0); `check_all.ps1 -SkipBuild` en verde.
 - Pendiente: prueba de carga con el modelo (procedimiento documentado, no
   ejecutada en esta sesión), replay de 20 conversaciones reales, revisión del
   runbook por otra persona y aprobación del dueño.
@@ -981,8 +983,9 @@ una muestra real etiquetada.
 ### 14.1 Trazas
 
 - Raíz: `pipeline.handle_turn` (se mantiene el nombre).
-- Fases: `orchestrator.assemble`, `orchestrator.plan`, `orchestrator.read`,
-  `orchestrator.decide`, `orchestrator.compose`, `orchestrator.persist`.
+- Fases: `orchestrator.assemble`, `orchestrator.interpret`, `orchestrator.tool_plan`,
+  `orchestrator.resolve`, `orchestrator.plan`, `orchestrator.decide`,
+  `orchestrator.compose`, `orchestrator.persist`. `orchestrator.read` **no se emite**.
 - Tools: `tool.catalog.search`, `tool.catalog.get`, `tool.sales.status`, etc.
 - Campos de tool: `args` redactados, `ok`, `count`, `empty_reason`, `source`,
   `as_of`, `cache_hit`, `duration_ms`, `turn_id`, `conversation_id`.
@@ -991,22 +994,29 @@ una muestra real etiquetada.
 
 | Clave | Default | Qué hace |
 |---|---|---|
-| `AGENT_TURN_WATCHDOG_S` | `180` | detector de cuelgue; `0` desactiva |
-| `LLM_TIMEOUT_S` | `120` | timeout de una llamada al modelo |
-| `AGENT_TOOL_TIMEOUT_S` | `5` | timeout de una lectura local |
-| `AGENT_TOOLS_MODE` | `off` | modo global de tools |
-| `AGENT_TOOLS_CATALOG_MODE` | `off` | modo por dominio |
-| `AGENT_TOOLS_SALES_MODE` | `off` | modo por dominio |
-| `AGENT_TOOLS_MEMORY_MODE` | `off` | modo por dominio |
-| `AGENT_TOOLS_ESCALATIONS_MODE` | `off` | modo por dominio |
-| `AGENT_TOOLS_CACHE_TTL_S` | `0` | cache entre turnos (0 = solo turno) |
-| `AGENT_GROUNDING_MODE` | `shadow` | `off`/`shadow`/`on` |
+| `CUADRA_AGENT_TURN_WATCHDOG_S` | `180` | detector de cuelgue; `0` desactiva |
+| `CUADRA_LLM_TIMEOUT_S` | `120` | timeout de una llamada al modelo |
+| `CUADRA_AGENT_TOOL_TIMEOUT_S` | `5` | timeout de una lectura local (se comprueba después de ejecutar; ver C-08) |
+| `CUADRA_AGENT_TOOLS_MODE` | `off` | modo global de tools |
+| `CUADRA_AGENT_TOOLS_CATALOG_MODE` | `off` | modo por dominio |
+| `CUADRA_AGENT_TOOLS_SALES_MODE` | `off` | modo por dominio (también gobierna zonas/logística/ofertas; ver C-18) |
+| `CUADRA_AGENT_TOOLS_MEMORY_MODE` | `off` | modo por dominio |
+| `CUADRA_AGENT_TOOLS_ESCALATIONS_MODE` | `off` | modo por dominio |
+| `CUADRA_AGENT_TOOLS_CACHE_TTL_S` | `0` | definido pero **no aplicado** (solo cache por turno; ver C-07) |
+| `CUADRA_AGENT_GROUNDING_MODE` | `shadow` | `off`/`shadow`/`on`; `on` aún no bloquea (L3.8) |
+| `CUADRA_LLM_CTX` | `8192` | ventana dura del modelo (VRAM) |
+| `CUADRA_LLM_MAX_PROMPT_TOKENS` | `6000` | presupuesto blando del prompt (latencia) |
+| `CUADRA_HISTORY_WINDOW` | `30` | mensajes de historial como máximo |
+
+Las variables de entorno se leen al importar `config`: cambiarlas exige
+reiniciar el core. Mutar el atributo Python en el mismo proceso sí surte efecto
+en el siguiente turno, pero no es el procedimiento normal.
 
 ### 14.3 Watchdog
 
 - No limita iteraciones ni tools.
-- Si se dispara: cancelar, trazar `turn_watchdog`, plantilla segura, marcar turno
-  terminado, no reintentar.
+- Si se dispara: cancelar, trazar **`turn_timeout`** (nombre real; sin fase ni tool),
+  plantilla segura, marcar turno terminado, no reintentar.
 - Test dedicado con un handler que duerme más que el watchdog.
 
 ---
@@ -1061,14 +1071,45 @@ Un corte está terminado cuando:
 
 ## 18. Próximo paso inmediato
 
-L3.0–L3.6 están commiteados en `main`. **L3.7 está implementado en el árbol de
-trabajo**; L3.5 queda diferido.
+**Estado real (2026-11-29):**
 
-1. Ejecutar `16_GUIA_EVALUACION_L3.md` con `scripts/seed_l3_eval.py`: camino
-   crítico con cliente/TCP y dashboard.
-2. Prueba de carga con el modelo local y replay de 20 conversaciones reales.
-3. Revisión del runbook por otra persona y aprobación final del dueño.
-4. No hacer push ni merge sin pedido explícito.
+- L3.0–L3.7 están commiteados en `main`; L3.7.1 (contexto de posventa,
+  memoria, escalaciones y dirección) en `aea8198`; P0 de la auditoría en
+  `e951158`; el triage en `d7ace8f`.
+- Suite: **636 tests OK**; `check_all.ps1 -SkipBuild` verde; dashboard
+  recompilado con `base: "/"`.
+- `main` está **4 commits por delante de `origin/main`**. No se hace push sin
+  pedido explícito.
+- L3.5 sigue diferido. El grounding `on` sigue siendo telemetría hasta L3.8.
+
+**Siguiente orden:**
+
+1. **Verdad documental:** README, este plan, guía 16, runbook y docs raíz
+   alineados con el código (en curso).
+2. **P1 de medición:** H-01 (`must_not_call`), H-02 (fechas ISO), H-04 (prompt
+   NLU real) y H-08 (fugas en todos los casos).
+3. **D-02 (identidad):** separar conversaciones por identidad con migración,
+   ingesta y envío.
+4. **L3.8 mínimo:** evidencia en el prompt, `on` que corrige/bloquea,
+   negaciones ligadas y PII redactada en `traces`.
+5. **Cierre:** carga con el modelo, replay de 20 conversaciones, revisión del
+   runbook y aprobación del dueño.
+
+## 20. Capacidad y contexto (2026-11-29)
+
+El límite de 4 GB de VRAM es del **despliegue actual**, no del producto. La
+decisión de contexto se separa en dos:
+
+- `CUADRA_LLM_CTX` (ventana dura, 8192): consume VRAM por el KV cache. Subirla
+  se mide con `nvidia-smi` y p95.
+- `CUADRA_LLM_MAX_PROMPT_TOKENS` (presupuesto blando, 6000): no consume VRAM;
+  solo decide cuánto de la ventana se llena. Es lo primero que se sube cuando
+  el agente pierde hilo.
+
+`HISTORY_WINDOW=30` usa ese margen (~15 turnos). El agente no debe codificar
+«4 GB» en prompts, reglas ni tools: un modelo local más grande o uno remoto
+sube ambas variables sin tocar la lógica. La calidad de comprensión del cliente
+tiene prioridad sobre exprimir latencia en la laptop.
 
 ---
 

@@ -90,15 +90,20 @@ Con LM Studio cerrado, Bonsai-8B entra completo incluso a 16k.
 
 ## Decisión
 
-- **Modelo por defecto:** `Bonsai-8B-Q1_0.gguf`, con **contexto 8192** por defecto.
+- **Modelo de operación:** `NVIDIA-Nemotron-3-Nano-4B-Q4_K_M.gguf` (instalado),
+  con **contexto 8192** por defecto. Bonsai-8B es histórico y ya no está en
+  `backend/models/`.
 - **Seleccionable en cualquier momento:** Cuadra no fija el modelo en el código;
-  se configura con `LLM_MODEL` / `LLM_MODEL_PATH`. A futuro, el **panel web** permitirá
-  elegir entre los GGUF presentes en `backend/models/` y reiniciar el servidor local.
+  se configura con `CUADRA_LLM_MODEL` / `CUADRA_LLM_MODEL_PATH`. El **panel web**
+  ya permite elegir entre los GGUF presentes en `backend/models/` y reiniciar el
+  servidor local.
+- Si `CUADRA_LLM_MODEL` no existe, `llm_server` usa el primer `.gguf` del
+  directorio. Configúralo explícitamente para no depender del orden.
 - Cambiar de modelo **no** requiere tocar código (ni el laboratorio).
 
 ## Re-medición en Fase 5 (prompt endurecido)
 
-El 2026-11-07 se repitió la comparación con el **golden set completo** (67 turnos)
+El 2026-11-07 se repitió la comparación con el **golden set de la época** (61 casos NLU + 12 de redacción)
 y el prompt ya endurecido, en la misma RTX 3050 y con un modelo cargado a la vez.
 Detalle y comandos en `agent_feature_doc/12_CIERRE_FASE_5.md` §1.3.
 
@@ -131,8 +136,8 @@ es comparable con esta batería.
 ```powershell
 # desde backend/
 powershell -File scripts\lab\fetch_model.ps1 -List
-powershell -File scripts\lab\fetch_model.ps1 -Fetch bonsai-8b
-.\.venv\Scripts\python.exe scripts\lab\bakeoff.py --model models\Bonsai-8B-Q1_0.gguf --ctx 8192
+# Modelo realmente instalado en esta laptop:
+.\.venv\Scripts\python.exe scripts\lab\bakeoff.py --model models\NVIDIA-Nemotron-3-Nano-4B-Q4_K_M.gguf --ctx 8192
 ```
 
 Detalle crudo de cada corrida en `backend/data/logs/bakeoff_<modelo>.json`.

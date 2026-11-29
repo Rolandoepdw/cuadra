@@ -1,8 +1,8 @@
 ---
 tipo: plan
 proyecto: Cuadra
-estado: en ejecución (Hitos 1–7 hechos; Hito 8 pendiente)
-actualizado: 2026-10-21
+estado: Hitos 1–8 hechos; L3 y paneles posteriores en docs aparte
+actualizado: 2026-11-29
 tags: [fase1, plan, build, acceptance]
 ---
 
@@ -44,15 +44,15 @@ tags: [fase1, plan, build, acceptance]
 
 ### Hito 5 — Escalado al TCP (por Telegram, Fase 1) ✅
 14. `domain/escalations.py`: crea registro, escribe al TCP (`telegram_id` del proveedor), espera respuesta, enriquece `specifications_json`, retoma al cliente; timeout con 1 reintento.
-15. Flujo inverso: la respuesta del TCP se correlaciona con el escalado pendiente más antiguo de ese TCP (y se marca).
+15. Flujo inverso: la respuesta del TCP se correlaciona por la referencia `[E-…]` o, si hay una sola pendiente, por ese candidato; con varias abiertas se pide la referencia (no se adivina).
 
-**Criterio:** cliente pregunta dato faltante → TCP (otra cuenta de Telegram) responde → cliente recibe la respuesta y el producto queda enriquecido. *Verificado de punta a punta: cliente pide `garantía` del `Cargador 20W USB-C` → `pipeline` clasifica `consulta_dato` → se crea el escalado `PENDING` y el JOB `send_escalation` escribe al TCP real (`@proveedor_demo`, `suppliers.id=1`) con delay humano → el TCP responde → JOB `tcp_reply` correlaciona, enriquece el producto (`specifications_json.dato_proveedor`) y marca el escalado `RESOLVED` → el cliente recibe "Ya me confirmó el almacén…". Timeout: `scheduler/maintenance.check_escalation_timeouts` (cada 2 min) reintenta una vez a los `ESCALATION_TIMEOUT_MIN` y luego marca `TIMEOUT`.*
+**Criterio:** cliente pregunta dato faltante → TCP (otra cuenta de Telegram) responde → cliente recibe la respuesta y el producto queda enriquecido. *Verificado de punta a punta: cliente pide `garantía` del `Cargador 20W USB-C` → `pipeline` clasifica `consulta_dato` → se crea el escalado `PENDING` y el JOB `send_escalation` escribe al TCP real (`@proveedor_demo`, `suppliers.id=1`) con delay humano → el TCP responde → JOB `tcp_reply` correlaciona por referencia o candidato único, guarda el dato bajo el tópico canónico (`spec_topic`) y marca el escalado `RESOLVED` → el cliente recibe "Ya me confirmó el almacén…". Timeout: `scheduler/maintenance.check_escalation_timeouts` (cada 2 min) reintenta una vez a los `ESCALATION_TIMEOUT_MIN` y luego marca `TIMEOUT`.*
 
 ### Hito 6 — Dashboard React Web 🚧 (MVP: General + Catálogo + Salud)
 16. `dashboard/`: scaffold **React + Vite + TypeScript** con Tailwind v4 + shadcn/ui, cliente HTTP con `X-PIN` (fetch central en `lib/api.ts`, PIN en `localStorage`), gate de login y shell lateral.
 17. Paneles MVP ✅: **General** (`GET /api/summary`: mensajes hoy, conversaciones activas, escalados abiertos, latencia media LLM/STT, cola), **Catálogo** (CRUD completo de categorías, TCPs y productos **+ gestión de imágenes**: subir, marcar principal, eliminar), **Salud** (`GET /api/health` + controles del LLM `start|stop|restart`).
-18. Build (`npm run build`, o `build_dashboard.ps1` desde la raíz) → `backend/cuadra/web_dashboard/` (ignorado). Cuadra lo sirve con `StaticFiles` + **fallback SPA** (rutas de cliente devuelven `index.html`); `/media/*` sirve las fotos de producto desde `DATA_DIR`.
-19. **Pendientes (Hito 8 + fase posterior):** Conversaciones (lectura), Auditoría, Ventas. Grupos, Difusiones y Estrategia ya están implementados (Hito 7); el backend expone sus endpoints y el dashboard tiene sus paneles.
+18. Build (`npm run build`, o `build_dashboard.ps1` desde la raíz) → `backend/cuadra/web_dashboard/` (ignorado). Cuadra lo sirve con `StaticFiles` + **fallback SPA** (rutas de cliente devuelven `index.html`); `/media/fotos/*` sirve solo las fotos de producto.
+19. **Implementado después del MVP:** Conversaciones (lectura), Auditoría y Ventas (Hito 8). Grupos, Difusiones y Estrategia ya estaban en el Hito 7; el backend expone sus endpoints y el dashboard tiene sus paneles.
 
 **Criterio (MVP, cumplido):** desde el móvil en la red local se ven datos reales en General y Salud, y se administra el catálogo completo (TCPs, productos, categorías e imágenes) sin tocar la BD. *Verificado: core en `0.0.0.0:8321`, `/api/summary` devuelve métricas reales, `/api/products` incluye `main_image_url`, el SPA responde en `/` y `/catalogo`, y el ciclo imagen (subir → `url` `/media/fotos/product_1/img_001.jpg` → descargar `200 image/jpeg`) funciona de punta a punta.*
 
@@ -67,9 +67,9 @@ tags: [fase1, plan, build, acceptance]
 > **Estado Hito 7:** backend y dashboard implementados (grupos, categorías, campañas, spintax, topes, jitter, log por grupo, userbot; migración 004 con zona, identidades y defaults; panel Estrategia; ID de producto en el texto). Verificado por API con grupos temporales; pendiente la prueba real en grupos del operador. La **autopublicación** (elegir producto × grupo × franja) no es parte de este hito: será determinista (reglas + scoring), sin LLM en el scheduler. Ver `00_decisiones.md` §7.2.
 
 ### Hito 8 — Ventas (mínimo viable)
-23. `domain/sales.py`: el bot crea `DRAFT → PENDING_APPROVAL` al confirmar TCP + cliente; endpoint para que el operador confirme/cancele/pague desde el dashboard (lectura + botón de aprobación).
+23. `domain/sales.py`: el bot crea la venta al confirmar TCP + cliente y la máquina usa `DRAFT`, `PENDING_APPROVAL`, `PENDING_DISPATCH`, `DISPATCHED`, `CONFIRMED`, `DELIVERED`, `SETTLED`, `CANCELLED`, `NEEDS_OPERATOR` (sin `PAID`). El panel de Finanzas permite confirmar, despachar, entregar, liquidar o cancelar.
 
-**Criterio:** una venta nace de una conversación, aparece en el panel, y el operador la cierra manualmente.
+**Criterio:** una venta nace de una conversación, aparece en el panel y el operador la cierra (o el modo autónomo la despacha y el operador la liquida).
 
 ## Criterios de aceptación globales de Fase 1
 

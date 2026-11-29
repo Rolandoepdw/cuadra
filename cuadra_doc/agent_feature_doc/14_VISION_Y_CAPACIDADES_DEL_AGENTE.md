@@ -2,8 +2,8 @@
 tipo: vision_y_decisiones
 proyecto: Cuadra
 modulo: agente_ia
-estado: DECISIONES BASE TOMADAS — pendiente de revisión final del dueño
-revisado: 2026-11-19
+estado: L3.0–L3.7 implementados; L3.5 diferido y L3.8 (grounding activo) pendiente
+revisado: 2026-11-29
 tags: [agente, capacidades, tools, grounding, orquestador, turn-frame, decisiones]
 ---
 
@@ -63,15 +63,17 @@ orquestador es el soporte de esa capa, no el objetivo.
 Conversación real:
 
 > Cliente: «¿Qué productos tienes de accesorios para laptop?»
-> Bot: listó Mouse, Audífonos y Teclado, pero **también incluyó la laptop**.
+> Bot: «Cuadra no tiene accesorios específicos para laptop… El producto en juego
+> es la Laptop Ultraligera» — **falso negativo**, sin tabla de accesorios; la
+> laptop aparecía como contexto arrastrado.
+>
 > Cliente: «¿Qué procesador trae la laptop?»
 > Bot: «Ryzen 7».
 
-El listado no era un error de formato: el agente había heredado el producto del
-turno anterior y lo trató como parte de la categoría. El fix (`7e0ba66`) añadió
-`_catalog_request`, una ruta de catálogo y `clear_product`, y funcionó. Pero el fix
-es una cláusula más en una cadena de cláusulas. Si mañana falla «¿tienen algo para
-la playa?», añadiremos otra.
+El problema no era de formato: el agente negó un catálogo que sí existía y
+arrastró el producto del turno anterior. El fix (`7e0ba66`) añadió
+`_catalog_request`, una ruta de catálogo y `clear_product`. El reporte real está
+en `reports/2026-11-18_ANALISIS_PRUEBA_8.md`.
 
 ### 1.2 El patrón general
 
@@ -93,7 +95,12 @@ capacidad y un validador de afirmaciones.
 
 ## 2. Diagnóstico: por qué el diseño actual no escala
 
-| Hecho del código | Consecuencia |
+La tabla siguiente es el **diagnóstico previo a L3.0** (histórico). El estado
+actual: `ai/pipeline.py` es una fachada de 116 líneas, `_decide` vive en
+`ai/turn/policy.py`, el orquestador en `ai/orchestrator.py`, y la suite tiene
+636 tests.
+
+| Hecho del código (pre-L3.0) | Consecuencia |
 |---|---|
 | `backend/cuadra/ai/pipeline.py` tiene ~2.750 líneas y más de 90 definiciones de nivel superior. | Cada dominio nuevo añade ramas a `_run_turn` y `_decide`; el archivo es el cuello de botella. |
 | `_decide` (líneas ~1850–2262) es una cadena de `if` por intención y estado. | El orden de las ramas es un invariante implícito: mover una cambia el comportamiento. |
@@ -103,7 +110,7 @@ capacidad y un validador de afirmaciones.
 | `guardrails.validate_reply` valida precio, specs, formato y fugas. | No valida negaciones («no hay X»), stock, zonas, fechas ni estado de pedido. |
 | `pipeline.py` no tiene un orquestador explícito. | El orden de las fases vive en la cabeza de quien escribió `_run_turn`. |
 | Los tests importan funciones privadas de `pipeline` (`_resolve_product`, `_maybe_handle_sale`, etc.). | Cualquier extracción debe conservar alias o migrar los tests. |
-| El golden set mide NLU y redacción. | No mide selección de tool, argumentos, referencias ni grounding. |
+| El golden set mide NLU y redacción. | **Actualizado en L3.7:** también hay golden de tools (6), grounding (15) y referencias (8). |
 
 La deuda no es «falta una función de catálogo». Es **falta un contrato**.
 
@@ -262,7 +269,7 @@ No se comparte entre turnos salvo `cache_ttl_s > 0` explícito.
 **Estado (2026-11-19):** contrato implementado en `ai/tools/base.py`
 (`ToolSpec`, `ToolResult`, `ToolError`, `ToolCall`, `Registry` cerrado, cache por
 turno, `allowed(mode)`), con `catalog.search`, `catalog.get` y
-`catalog.list_category` registradas como prueba. `AGENT_TOOLS_MODE=off` por
+`catalog.list_category` registradas como prueba. `CUADRA_AGENT_TOOLS_MODE=off` por
 defecto: el modelo todavía no propone tools.
 
 ---
@@ -476,13 +483,16 @@ Comportamiento:
 
 1. `agent.grounding.mode=shadow`: se registra la violación, no se cambia la
    respuesta. Sirve para medir antes de encender.
-2. `agent.grounding.mode=on`: se reintenta con corrección; si insiste, se usa la
-   plantilla determinista que dice exactamente lo que la evidencia sostiene.
+2. `agent.grounding.mode=on`: **diseño objetivo**. Hoy se comporta como
+   `shadow` (registra y devuelve la misma respuesta); el reintento con
+   corrección y la plantilla determinista llegan en L3.8.
 3. Nunca se inventa una negación para «quedar bien».
 
 ### 8.3 Evidencia en el prompt
 
-El compositor recibe un bloque explícito:
+**Diseño objetivo (L3.8).** Hoy el compositor **no** recibe este bloque: la
+evidencia se calcula después de redactar. Cuando se cablee, el compositor
+recibirá:
 
 ```
 EVIDENCIA DE ESTE TURNO (solo puedes afirmar esto):
@@ -500,10 +510,11 @@ guardrails actuales siguen corriendo; el grounding se suma, no los reemplaza.
 
 ### 9.1 Lo que hoy se mide
 
-- 58 casos NLU (`tests/golden/nlu.jsonl`).
+- 61 casos NLU (`tests/golden/nlu.jsonl`).
 - 12 casos de redacción (`tests/golden/compose.jsonl`).
-- 35 productos de apoyo (`tests/golden/products.json`).
-- Suite completa: 478 tests OK; `check_all.ps1 -SkipBuild` verde.
+- 3 productos de apoyo (`tests/golden/products.json`; son 35 líneas de JSON).
+- Golden de tools (6), grounding (15) y referencias (8).
+- Suite completa: **636 tests OK**; `check_all.ps1 -SkipBuild` verde.
 
 ### 9.2 Lo que falta medir
 
@@ -559,10 +570,11 @@ Decisión explícita:
   necesita ocho lecturas para responder bien, las hace.
 - `LLM_TIMEOUT_S=120` sigue siendo el timeout de transporte de una llamada.
 - `TOOL_TIMEOUT_S=5` es el timeout de una lectura local; 5 s ya indica un bug.
-- `AGENT_TURN_WATCHDOG_S=180` (configurable, `0` lo desactiva) es el **detector
+- `CUADRA_AGENT_TURN_WATCHDOG_S=180` (configurable, `0` lo desactiva) es el **detector
   de cuelgue** del turno completo. Si se dispara:
   1. se cancela el trabajo en curso;
-  2. se registra `turn_watchdog` con la fase y la tool pendiente;
+  2. se registra el evento **`turn_timeout`** (nombre real) con `seconds` y `turn_id`;
+     hoy no incluye fase ni tool pendiente;
   3. se responde con una plantilla segura;
   4. se marca el turno como terminado;
   5. **no se reintenta** para no duplicar el mensaje.
@@ -611,13 +623,13 @@ dejar al cliente esperando indefinidamente por un bug.
 
 | ID | Decisión | Motivo | Consecuencia |
 |---|---|---|---|
-| **D11** | **Calidad antes que latencia.** Sin tope de iteraciones ni de tools; solo watchdog de cuelgue. | El dueño prioriza respuestas correctas; un turno lento pero correcto es mejor que uno rápido y falso. | `AGENT_TURN_WATCHDOG_S` es un detector de bug, no un SLA. |
+| **D11** | **Calidad antes que latencia.** Sin tope de iteraciones ni de tools; solo watchdog de cuelgue. | El dueño prioriza respuestas correctas; un turno lento pero correcto es mejor que uno rápido y falso. | `CUADRA_AGENT_TURN_WATCHDOG_S` es un detector de bug, no un SLA. |
 | **D12** | **El orquestador se implementa en L3.0.** | Sin él, cada capacidad nueva vuelve a `_decide`; el usuario prefiere hacerlo bien una vez. | Extracción mecánica de `pipeline.py`, con alias y tests. |
 | **D13** | **El TurnFrame y las referencias van antes que el catálogo.** | «Esos», «el segundo» y «el de antes» son parte del caso de catálogo. | L3.0 guarda `last_listing` y el payload de la oferta. |
 | **D14** | **Contrato primero, capacidad después.** | Evita reescribir el catálogo cuando lleguen ventas o zonas. | `tools/base.py` se aprueba antes de L3.1. |
 | **D15** | **Catálogo multi-categoría con tabla puente.** | Un producto puede estar en `accesorios_laptop` y `accesorios`; la búsqueda debe cruzar. | Migración `024_product_categories`; `products.category_id` sigue como primaria, inferida automáticamente si no se indica. |
 | **D16** | **Tools de lectura solamente.** | Las escrituras tienen invariantes de dinero y stock. | El modelo nunca crea, avanza ni cancela una venta. |
-| **D17** | **Modos `off`/`shadow`/`on` por capacidad.** | Ya funciona con `sales.followup.mode`; permite medir sin riesgo. | Ninguna tool se enciende sin golden set; grounding nace en `shadow`. |
+| **D17** | **Modos `off`/`shadow`/`on` por capacidad.** | Ya funciona con `sales.followup.mode`; permite medir sin riesgo. | Ya hay golden de tools (6), grounding (15) y referencias (8); grounding nace en `shadow`. |
 | **D18** | **`ai/orchestrator.py`, `ai/turn/`, `ai/tools/`; `pipeline.py` queda como fachada.** | Separación clara y tests estables. | Los imports privados de tests se mantienen con alias. |
 | **D19** | **Grounding compartido, no guardrails por frase.** | La negación falsa es el mismo bug en seis dominios. | `ai/grounding.py` valida claims contra evidencia del turno. |
 | **D20** | **Observabilidad en `traces`, sin tabla nueva.** | La tabla ya tiene method, input, output, duración y turno. | Métricas por `method LIKE 'tool.%'`. |

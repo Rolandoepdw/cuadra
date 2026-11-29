@@ -8,6 +8,12 @@ tags: [persona, brand-voice, prompts, few-shot]
 
 # 03 — Persona Cuadra y Prompts del LLM
 
+> **Fuente del prompt vivo:** el texto que usa el modelo es
+> `backend/cuadra/ai/prompts.py` (`SYSTEM_PROMPT`, `NLU_TASK_LIGHT`,
+> `COMPOSE_INSTRUCTION` y `TEMPLATE_VARIANTS`). Este documento fija la voz y
+> las reglas de persona; si hay divergencia, manda el código y se actualiza
+> este documento. El prompt publicado aquí es la v1 y no es el literal actual.
+
 > Fuente de voz: `branding.md`. Objetivo: **nunca sonar a bot**. El agente es un vendedor experto, humano, ágil y transparente. Máximo 3 párrafos cortos por respuesta.
 
 ## 1. Sistema (system prompt base)
@@ -124,9 +130,9 @@ Buenas socio, tengo un cliente para {producto} de {precio} {moneda}.
 
 | Aspecto | Decisión |
 |---|---|
-| Delay de typing | 1–4 s + jitter antes de cada saliente 1:1 |
-| Nunca responder en <1 s | regla dura |
-| Horario humano simulado | respuestas fuera de horario amplían el delay (5–15 s) y reducen iniciativas; el sistema nunca se "apaga" |
+| Delay de typing | **Desactivado por defecto** (0 s). Si se activa: 1–4 s + jitter antes de cada saliente 1:1 |
+| Nunca responder en <1 s | Solo aplica si el delay está activado; el default actual responde sin espera simulada |
+| Horario humano simulado | Con delays activos, fuera de horario amplían la espera (5–15 s) y reducen iniciativas; el sistema nunca se "apaga" |
 | Rechazos | si un tema es ajeno al catálogo: "Eso no manejamos, socio" y desvío breve; nunca pelear |
 
 ## 7. Pendiente de validación

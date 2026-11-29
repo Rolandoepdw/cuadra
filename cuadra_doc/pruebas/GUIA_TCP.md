@@ -77,8 +77,8 @@ Busca tu nombre y usa solo esa tabla. Las zonas son donde entregas.
 | `ENTREGADO` o `COBRADO` | Ya entregaste y cobraste; la venta se cierra como entregada. |
 | `[V-000042] RECIBIDO` | Confirmas **esa** orden concreta. |
 | `[E-0104] sí, es compatible` | Contestas **esa** consulta concreta. |
-| Una respuesta que nombra el producto, sin código | En una **consulta**, el bot la busca por el producto. En una **orden**, el nombre no cuenta: usa la orden abierta más antigua. |
-| Una respuesta sin código ni producto | Si solo hay una abierta, la usa; si hay varias, elige una (normalmente la más antigua). |
+| Una respuesta que nombra el producto, sin código | En una **consulta**, el bot la busca por el producto. En una **orden**, el nombre no basta: si hay una sola coincidencia, la usa; si hay varias, pide la referencia. |
+| Una respuesta sin código ni producto | Si solo hay una abierta, la usa; si hay varias, **pide la referencia** (`ask_tcp_reference`) y no adivina. |
 | `ahora cuesta 18 USD` o `quedan 3` | Propuesta de cambio de catálogo; el operador la aprueba o la rechaza. |
 
 ## 3. Casos a realizar
@@ -90,12 +90,12 @@ organizador te avisa cuándo hacerlos.
 |---|---|---|---|
 | T1 | Confirmar simple | `RECIBIDO` | ¿La venta quedó confirmada? ¿Le avisaron al cliente? |
 | T2 | Confirmar con referencia | `[V-…] RECIBIDO` (la referencia va escrita en el texto) | ¿Reconoció esa orden concreta? |
-| T3 | Dos órdenes abiertas | `RECIBIDO` sin referencia | ¿Cuál confirmó? ¿Era la que querías? |
+| T3 | Dos órdenes abiertas | `RECIBIDO` sin referencia | ¿Pidió la referencia y dejó las dos abiertas? |
 | T4 | Rechazar | `AGOTADO, no me queda ninguno` | ¿Quedó pendiente del operador sin cancelarse? |
 | T5 | Entregar | `ENTREGADO` | ¿Se cerró la venta como entregada? |
 | T6 | Consulta con código | `[E-…] sí, es compatible` | ¿Le llegó la respuesta al cliente que preguntó? |
 | T7 | Consulta sin código | `el <producto> sí es compatible` | ¿Acertó la consulta por el nombre del producto? |
-| T8 | Dos consultas abiertas | `sí, hay` sin código | ¿Acertó a cuál respondía o eligió la equivocada? |
+| T8 | Dos consultas abiertas | `sí, hay` sin código | ¿Pidió la referencia en vez de elegir una? |
 | T9 | Precio | `el <producto> ahora cuesta 18 USD` | ¿Propuso el cambio de precio al operador? |
 | T10 | Stock | `me quedan 3 <productos>` | ¿Propuso el cambio de stock al operador? |
 

@@ -59,7 +59,7 @@ No hace falta limpiar `jobs` tras un apagón: el arranque es idempotente.
 |---|---|
 | Estado general, cola, latencias | Panel **General** |
 | Modelo cargado / contexto | `GET /api/llm/status` |
-| Cola y jobs | Panel **General** o `GET /api/dashboard/summary` |
+| Cola y jobs | Panel **General** o `GET /api/summary` |
 | Mutaciones pendientes | Panel **Auditoría** |
 | Ventas y comisiones | Panel **Finanzas** |
 | Errores y eventos | Panel **Logs** |
@@ -69,7 +69,7 @@ Comprobación rápida por consola:
 ```powershell
 $pin = "<PIN configurado>"
 curl.exe -s -H "X-PIN: $pin" http://127.0.0.1:8321/api/llm/status
-curl.exe -s -H "X-PIN: $pin" http://127.0.0.1:8321/api/dashboard/summary
+curl.exe -s -H "X-PIN: $pin" http://127.0.0.1:8321/api/summary
 ```
 
 ---
@@ -267,23 +267,28 @@ archivo con un editor hexadecimal.
 
 ### 10.1 Ver el modo actual
 
-- `AGENT_TOOLS_MODE`: `off` (default), `shadow` u `on`.
-- Modo por dominio: `AGENT_TOOLS_CATALOG_MODE`, `..._SALES_MODE`,
+- `CUADRA_AGENT_TOOLS_MODE`: `off` (default), `shadow` u `on`.
+- Modo por dominio: `CUADRA_AGENT_TOOLS_CATALOG_MODE`, `..._SALES_MODE`,
   `..._MEMORY_MODE`, `..._ESCALATIONS_MODE`.
 - El planner solo corre si el global y el dominio están en `shadow`/`on`.
 - `off`: ruta determinista, sin llamada al planner.
 - `shadow`: el modelo propone; se registra y compara; la respuesta no cambia.
-- `on`: se ejecutan las lecturas válidas (solo `read`); la política
-  determinista sigue siendo el fallback y el validador.
+- `on`: se ejecutan las lecturas válidas (solo `read`). La política
+  determinista sigue siendo el fallback. El grounding de salida **todavía no
+  bloquea** en `on`: registra la violación y devuelve la misma respuesta
+  (L3.8 pendiente).
 
 ### 10.2 Apagar una tool o volver a `off`
 
 - Apagar un dominio: `CUADRA_AGENT_TOOLS_CATALOG_MODE=off` (o el dominio que
   corresponda) y reiniciar el core.
 - Apagar todo el planner: `CUADRA_AGENT_TOOLS_MODE=off`.
-- Sin reiniciar el flujo: `config.AGENT_TOOLS_MODE` y
-  `config.AGENT_TOOLS_<DOMINIO>_MODE` se leen en cada turno; cambiarlos en
-  caliente vuelve a `off` en el siguiente turno.
+- Las variables de entorno se leen **al importar** `config`: cambiarlas en el
+  shell no afecta al proceso vivo; hay que reiniciar el core.
+- Sin reiniciar, solo funciona mutar el atributo en el mismo proceso (por
+  ejemplo desde una consola de depuración): `config.AGENT_TOOLS_MODE = "off"`
+  y `config.AGENT_TOOLS_<DOMINIO>_MODE = "off"`. El siguiente turno ya los lee.
+  No uses esto como procedimiento normal de operación.
 
 ### 10.3 Leer una traza de tool
 
@@ -305,7 +310,7 @@ archivo con un editor hexadecimal.
 
 - Violaciones de grounding: `events` con `type='grounding_violation'`.
   En `shadow` se registran y la respuesta no cambia.
-- Watchdog: `events` con `type='turn_timeout'`; `AGENT_TURN_WATCHDOG_S=180`
+- Watchdog: `events` con `type='turn_timeout'`; `CUADRA_AGENT_TURN_WATCHDOG_S=180`
   (0 lo apaga).
 - El panel **Métricas** muestra llamadas a tools, errores, cache hit,
   violaciones de grounding y watchdogs.

@@ -11,7 +11,7 @@
 
 <p align="center">
   <img alt="L3.7" src="https://img.shields.io/badge/L3.7-endurecimiento-10E0A0?style=for-the-badge&labelColor=101828">
-  <img alt="624 tests" src="https://img.shields.io/badge/tests-624-10E0A0?style=for-the-badge&labelColor=101828">
+  <img alt="636 tests" src="https://img.shields.io/badge/tests-636-10E0A0?style=for-the-badge&labelColor=101828">
   <img alt="offline" src="https://img.shields.io/badge/offline-100%25-10E0A0?style=for-the-badge&labelColor=101828">
 </p>
 
@@ -148,7 +148,7 @@ Los colores salen del logo: verde menta sobre azul noche.
 | Datos | SQLite, FTS5 y embeddings opcionales con FastEmbed |
 | Agente | Orquestador propio, política determinista y LLM local (llama.cpp / GGUF) |
 | Panel | React 19, TypeScript, Vite 6 y Tailwind 4 |
-| Pruebas | `unittest` (624) y `tsc` |
+| Pruebas | `unittest` (636) y `tsc` |
 
 ## Estructura del repositorio
 
@@ -161,7 +161,7 @@ cuadra/
 │   │   ├── api/           # FastAPI + panel
 │   │   └── channels/      # Telegram bot + userbot
 │   ├── migrations/        # SQL aditivo (024 = multi-categoría)
-│   ├── tests/             # 624 tests
+│   ├── tests/             # 636 tests
 │   └── scripts/           # seeds, replay y laboratorio
 ├── dashboard/             # React + Vite
 ├── cuadra_doc/            # visión, planes, runbook y bitácoras
@@ -189,7 +189,10 @@ cd ..
 .\start_cuadra.ps1 -Background
 ```
 
-El núcleo sirve el panel en `http://127.0.0.1:8321` (PIN por defecto `0000`).
+El núcleo sirve el panel en `http://127.0.0.1:8321` (PIN por defecto `0000`;
+cámbialo en `backend/.env` antes de exponerlo en la LAN). Por defecto escucha en
+`0.0.0.0:8321`, así que también responde en `http://<ip-del-equipo>:8321`; para
+limitarlo al equipo local usa `.\start_cuadra.ps1 -BindHost 127.0.0.1`.
 Para parar: `.\stop_cuadra.ps1`.
 
 Datos de demostración:
@@ -199,9 +202,12 @@ cd backend
 .venv\Scripts\python.exe scripts\seed_demo_data.py
 ```
 
-Crea proveedores, catálogo, zonas y grupos **sintéticos**. Los nombres,
-teléfonos y handles del repositorio son de prueba; no corresponden a personas
-reales.
+El seed demo **no funciona en un clon limpio**: necesita
+`backend/data/seed_real.json` con los `telegram_id` de los TCP y los `target`
+de los grupos. `backend/data/` está ignorado por git. El esquema y un ejemplo
+están en [`cuadra_doc/09_seed_demo_data.md`](cuadra_doc/09_seed_demo_data.md).
+Para una base de evaluación reproducible y sin datos reales, usa
+`scripts\seed_l3_eval.py` (ver `cuadra_doc/agent_feature_doc/16_GUIA_EVALUACION_L3.md`).
 
 ## Variables de entorno
 
@@ -209,15 +215,18 @@ reales.
 |---|---|---|
 | `CUADRA_TELEGRAM_TOKEN` | — | Token del bot de Telegram |
 | `CUADRA_TELEGRAM_ENABLED` | `1` | `0` = modo dummy, sin red |
-| `CUADRA_PIN` | `0000` | PIN del panel |
+| `CUADRA_PIN` | `0000` | PIN del panel (cámbialo si el puerto queda en la LAN) |
 | `CUADRA_TELETHON_API_ID` | — | Userbot (opcional) |
 | `CUADRA_TELETHON_API_HASH` | — | Userbot (opcional) |
 | `CUADRA_LLM_BASE_URL` | `http://127.0.0.1:8080/v1` | Endpoint de llama.cpp |
-| `CUADRA_LLM_MODEL` | — | Modelo GGUF a usar |
+| `CUADRA_LLM_MODEL` | — | Nombre o ruta de un GGUF instalado; si falta, se usa el primero de `backend/models/` |
+| `CUADRA_LLM_CTX` | `8192` | Ventana dura del modelo (consume VRAM) |
+| `CUADRA_LLM_MAX_PROMPT_TOKENS` | `6000` | Presupuesto blando del prompt dentro de la ventana |
+| `CUADRA_HISTORY_WINDOW` | `30` | Mensajes de historial que entran como máximo |
 | `CUADRA_PORT` | `8321` | Puerto del core y del panel |
-| `AGENT_TURN_WATCHDOG_S` | `180` | Watchdog de cuelgue (`0` lo apaga) |
-| `AGENT_GROUNDING_MODE` | `shadow` | `off`, `shadow` u `on` |
-| `AGENT_TOOLS_MODE` | `off` | Planner de tools (`off`/`shadow`/`on`; el dominio también debe estar activo) |
+| `CUADRA_AGENT_TURN_WATCHDOG_S` | `180` | Watchdog de cuelgue (`0` lo apaga) |
+| `CUADRA_AGENT_GROUNDING_MODE` | `shadow` | `off`, `shadow` u `on` (hoy `on` no bloquea; ver plan L3) |
+| `CUADRA_AGENT_TOOLS_MODE` | `off` | Planner de tools (`off`/`shadow`/`on`; el dominio también debe estar activo) |
 
 ## Pruebas
 
@@ -239,14 +248,16 @@ reales.
 | L3.3: memoria y cliente | ✅ |
 | L3.4: escalaciones y TCP | ✅ |
 | L3.5: conocimiento y políticas | ⏸ diferido |
-| L3.6: tool calling del modelo (`shadow` → `on`) | ✅ (medido; default off) |
-| L3.7: endurecimiento y runbook | ✅ (código; pendiente carga y revisión) |
+| L3.6: tool calling del modelo (`shadow` → `on`) | ✅ (medido en 6 casos; default off) |
+| L3.7: endurecimiento y runbook | ✅ (código y guía; pendientes carga, replay y revisión) |
+| L3.7.1: contexto de posventa, memoria y escalaciones | ✅ (commit `aea8198`) |
+| P0 de auditoría: media, ledger, FloodWait, seed y deep links | ✅ (commit `e951158`; 636 tests) |
 
 ## Privacidad y secretos
 
 - `backend/.env` está en `.gitignore` y nunca se versiona.
 - No hay tokens, claves API ni credenciales en el repositorio.
-- Los datos de demostración y las guías usan identificadores ficticios.
+- Los datos de demostración del repo usan identificadores ficticios. El seed demo completo necesita `backend/data/seed_real.json` (no versionado) para los `telegram_id` y `target` reales; esos valores no están en git.
 - Las migraciones son aditivas; la base real se aplica al arrancar.
 
 > [!IMPORTANT]

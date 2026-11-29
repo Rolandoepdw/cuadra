@@ -70,9 +70,12 @@ Debe responder con precio/moneda, transcribir la voz y guardar la foto.
 
 ## 6. TCP de prueba
 
-1. Abre `@userinfobot` con la cuenta del TCP y copia su `Id`.
+1. Abre `@userinfobot` con la cuenta del TCP y copia su `Id` numérico.
 2. Dashboard → **Catálogo** → **TCPs** → **Nuevo TCP**.
-3. Nombre: `TCP Prueba`; Telegram ID: el ID copiado.
+3. Nombre: `TCP Prueba`.
+   - **Telegram ID** = `@usuario` del TCP (mutable; puede cambiar de dueño).
+   - **Peer ID** = el `Id` numérico copiado (estable; es la identidad real).
+   - Si solo rellenas uno, usa el **Peer ID** numérico.
 4. Entra con la cuenta del TCP al bot y pulsa **Start**.
 5. Agrega productos a ese TCP.
 

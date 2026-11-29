@@ -34,7 +34,7 @@ tags: [arquitectura, backend, colas, dashboard, windows]
 │        ▼                    ▼                    ▼
 │   llama.cpp (GPU, :8080)  faster-whisper      SQLite (WAL)
 │   server propio de Cuadra (en proceso, CPU)   cuadra.db + fotos/
-│   Bonsai-8B-Q1_0 ~2.4 GB  4 hilos
+│   Nemotron 4B ~2.6 GB   4 hilos
 │
 │   Dashboard React Web  →  build estático servido por FastAPI
 │   (acceso desde móvil/laptop en la misma red local, con PIN)
@@ -62,7 +62,7 @@ cuadra/
 │   │   │   ├── escalations.py    # escalado al TCP + flujo inverso (Hito 5)
 │   │   │   ├── broadcasts.py     # grupos, campañas, render y estrategia (Hito 7)
 │   │   │   ├── settings.py       # settings mutables + defaults de difusión
-│   │   │   └── sales.py          # Hito 8 (pendiente)
+│   │   │   └── sales.py          # ventas, ledger, comisiones (Hito 8)
 │   │   ├── channels/
 │   │   │   ├── __init__.py       # registry de adaptadores (get_adapter)
 │   │   │   ├── base.py           # interfaz Channel (Protocol)
@@ -72,7 +72,14 @@ cuadra/
 │   │   │   ├── handlers.py       # generate_reply, transcribe_audio, send_message,
 │   │   │   │                     #   send_escalation, tcp_reply
 │   │   │   ├── ingest.py         # entrada: rutea cliente vs. respuesta del TCP
-│   │   │   ├── pipeline.py       # NLU → reglas/plantillas → respuesta
+│   │   │   ├── orchestrator.py   # ciclo del turno L3 (assemble→…→persist) + watchdog
+│   │   │   ├── turn/             # política, frame, referencias, render, ventas, prompts
+│   │   │   ├── tools/            # ToolSpec/registry y tools de lectura (catálogo, ventas, memoria, escalaciones)
+│   │   │   ├── pipeline.py       # fachada legacy; delega en orchestrator
+│   │   │   ├── context.py        # ContextBuilder + presupuesto de tokens
+│   │   │   ├── memory.py         # hechos, perfil, resumen incremental
+│   │   │   ├── grounding.py      # validación de afirmaciones contra evidencia
+│   │   │   ├── tracing.py        # trazas (SQLite + log), PII
 │   │   │   ├── llm.py            # cliente LLM (OpenAI-compatible | Ollama)
 │   │   │   ├── llm_server.py     # supervisor de llama.cpp propio
 │   │   │   ├── prompts.py        # persona, tareas y plantillas
@@ -80,11 +87,15 @@ cuadra/
 │   │   ├── api/
 │   │   │   ├── auth.py           # PIN (header X-PIN)
 │   │   │   ├── models.py         # esquemas de entrada (Pydantic)
-│   │   │   ├── routes_dashboard.py  # salud + resumen
-│   │   │   ├── routes_catalog.py    # CRUD catálogo
+│   │   │   ├── routes_dashboard.py  # salud, resumen, trazas y métricas
+│   │   │   ├── routes_catalog.py    # CRUD catálogo, mutaciones e imágenes
+│   │   │   ├── routes_conversations.py
+│   │   │   ├── routes_customers.py
+│   │   │   ├── routes_finance.py
 │   │   │   ├── routes_llm.py        # start/stop/restart del LLM
 │   │   │   ├── routes_broadcasts.py # grupos, campañas, send-now, log
 │   │   │   ├── routes_settings.py   # estrategia de difusión
+│   │   │   ├── routes_logs.py
 │   │   │   └── routes_debug.py      # endpoints de desarrollo
 │   │   └── scheduler/
 │   │       ├── broadcasts.py    # APScheduler + topes/intervalos (Hito 7)
@@ -141,8 +152,9 @@ entrada (polling/webhook) → se guarda en `messages` y se encola
         ├─ respuesta guardada como mensaje OUTBOUND → JOB{send_message}
         └─ si falta un dato → crea escalación + JOB{send_escalation} al TCP
               └─ el TCP responde por Telegram → JOB{tcp_reply}
-                    ├─ correlaciona con el escalado PENDING más antiguo de ese TCP
-                    ├─ enriquece products.specifications_json + RESOLVED
+                    ├─ correlaciona por referencia `[E-…]` o, si hay un único PENDING, por ese candidato;
+                    │  con varias escalaciones abiertas pide la referencia (no adivina)
+                    ├─ guarda la respuesta bajo el tópico canónico (`spec_topic`) + RESOLVED
                     └─ guarda OUTBOUND al cliente → JOB{send_message}
 
 JOB{send_message} → typing + delay humano → adaptador de canal
@@ -156,7 +168,8 @@ el mensaje guardado no conoce la dirección, el canal la aporta.
 el `suppliers.telegram_peer_id` (id numérico) o con el `suppliers.telegram_id` de un
 proveedor activo se trata como **respuesta de TCP** (`author='tcp'`, job `tcp_reply`);
 cualquier otro identificador es un **cliente** (`author='customer'`, jobs
-`transcribe_audio`/`generate_reply`). `ingest_incoming` devuelve `source: customer|supplier`.
+`transcribe_audio`/`process_turn`). `ingest_incoming` devuelve
+`source: customer|supplier`.
 
 **Identidad de Telegram:** clientes y proveedores se identifican por el **id numérico**
 (`customer_channels.identifier`, `suppliers.telegram_peer_id`), nunca por `@usuario`.
@@ -176,49 +189,61 @@ descartan en `channels/telegram.py`.
 - **Prioridades:** respuestas a clientes (10) > consultas a TCP (50) > difusiones (100).
 - **Timeout de escalado TCP:** `scheduler/maintenance.check_escalation_timeouts` corre cada 2 min; un escalado `PENDING` sin respuesta tras `ESCALATION_TIMEOUT_MIN` (30) se reintenta una vez (`ESCALATION_MAX_RETRIES=1`) y, si sigue sin respuesta, se marca `TIMEOUT` para que el operador lo retome. Nunca dejar la conversación colgada.
 - **Recordatorio de venta estancada (`sale_followup`, v2):** `scheduler/maintenance.queue_sale_followups` corre cada 15 min. Solo mira ventas `CONFIRMED` y `NEEDS_OPERATOR` cuyo último movimiento (cambio de estado **o** mensaje entrante del cliente) supera 24 h, con conversación abierta, sin recordatorio previo y sin silencio. Un único mensaje por venta por el *outbox* (`send_message`, `external_id=sale-followup-{id}`), de 09:00 a 20:00 America/Havana. `sales.followup.mode` = `off` (por defecto) / `shadow` (solo evento `sale_followup_due`) / `on`; los estados internos (`PENDING_*`, `DISPATCHED`) siguen solo en el dashboard.
-- **Delays humanos** aplicados en la salida (job `send_message`): typing de 1–4 s + jitter; fuera de horario (8–21 h, America/Havana) 5–15 s; en difusiones, intervalo configurable por grupo/estrategia (default 5–20 min). Nunca <1 s.
+- **Delays humanos** en la salida (job `send_message`): **desactivados por defecto** (`TYPING_DELAY_* = 0`, `OUT_OF_HOURS_DELAY_* = 0`). Si se activan, typing de 1–4 s + jitter y 5–15 s fuera de horario (8–21 h, America/Havana). En difusiones, intervalo configurable por grupo/estrategia (default 5–20 min).
 - **Idempotencia tras apagón:** al arrancar, los trabajos en `IN_PROGRESS` se devuelven a `PENDING` con `attempts + 1` (evento `jobs_requeued`). Antes de enviar un mensaje saliente, el worker comprueba si ya existe un evento `message_sent` para ese mensaje; si existe, el trabajo se marca COMPLETED sin reenviar. Queda una ventana residual mínima de doble envío (crash exacto entre el envío y el registro del evento): aceptable para 1:1 y documentada.
 - **Logging:** `logging` con RotatingFileHandler en `data/logs/cuadra.log` (5 MB × 5 archivos). Nivel INFO en producción; DEBUG con variable de entorno. Todo trabajo fallido deja `last_error` + fila en `events`.
 - **Errores del worker:** transitorios (red, modelo caído, Telegram 429) → reintento con backoff exponencial hasta `max_intentos`, luego FALLIDO. Permanentes (payload inválido, producto dado de baja, y `TelegramBadRequest` como "chat not found"/bot bloqueado, mapeado a `PermanentJobError`) → FALLIDO directo + evento `job_failed`, sin backoff infinito. El worker nunca muere sin marcar el trabajo en curso.
 - **Gobernador de ritmo (una sola fuente de verdad):** `channels/rate_limit.py` es la única autoridad sobre *cuándo* puede actuar el userbot. Combina dos cosas distintas:
-  - **Espera local:** separación humana entre envíos (`USERBOT_MIN_SEND_GAP_S`, 8 s por defecto). No es un castigo de Telegram. Cambiar el valor 8 → 4 se hace en un solo lugar y scheduler, cola y adaptadores lo respetan.
+  - **Espera local:** piso por chat (`PER_CHAT_MIN_GAP_S`, 1 s) y token bucket (capacidad 4, recarga 1.5 s; topes 20/min y 300/h). `USERBOT_MIN_SEND_GAP_S` (1.5 s) es el gap mínimo de cuenta.
   - **Cooldown real:** `blocked_until` tras un `FloodWait`/`PeerFlood`. Sí es una sanción de Telegram y sí consume presupuesto de rate limit.
 
-  El estado vive en `sender_state` (SQLite), así que sobrevive reinicios. `GET /api/health` expone un snapshot (`pacing`) con `reason` (`ready`/`gap`/`cooldown`), `wait_s` y `next_action_at`.
-- **Admisión, no estampida:** el scheduler pregunta al gobernador antes de crear un post: si el userbot está en gap/cooldown o ya hay un `send_broadcast` `PENDING`/`IN_PROGRESS`, no encola. MVP: **un solo broadcast en vuelo**. La cola tampoco reclama `send_broadcast` mientras el emisor esté ocupado; las respuestas a clientes y TCP siguen fluyendo. Así no compiten ~13 jobs por una ranura cada 8 s.
+  El cooldown y el último envío viven en `sender_state` (SQLite) y sobreviven reinicios; el token bucket vive en RAM y arranca lleno al reiniciar. `GET /api/health` expone un snapshot (`pacing`) con `reason` (`ready`/`gap`/`cooldown`), `wait_s` y `next_action_at`.
+- **Admisión, no estampida:** el scheduler pregunta al gobernador antes de crear un post: si el userbot está en gap/cooldown o ya hay un `send_broadcast` `PENDING`/`IN_PROGRESS`, no encola. MVP: **un solo broadcast en vuelo**. La cola tampoco reclama `send_broadcast` mientras el emisor esté ocupado; las respuestas a clientes y TCP siguen fluyendo. Así no compiten ~13 jobs por una ranura cada 1.5 s (bucket de 4 tokens).
 - **Esperar no es fallar:** una espera local aparca el job (`PENDING`, `next_retry_at`) sin consumir `attempts` ni `rate_limit_hits` y sin emitir `job_rate_limited` ni `broadcast_post_failed`. Solo `FloodWait`/`PeerFlood` reales cuentan para `QUEUE_RATE_LIMIT_MAX_HITS`; los chequeos previos (`_guard_account`) y `SlowModeWait` no consumen ese presupuesto.
-- **Rate limits de canal:** `FloodWait`/`PeerFlood` (Telethon) y `RetryAfter` (Bot API) se convierten en error transitorio y el worker aplica backoff; no se duerme dentro del handler para no bloquear respuestas a clientes. Aplica también a difusiones. Al agotar el presupuesto de hits el job falla y `record_result` marca el post como `FAILED`.
+- **Rate limits de canal:** `FloodWait`/`PeerFlood` (Telethon) y `RetryAfter` (Bot API) se convierten en error transitorio y el worker aplica backoff; no se duerme dentro del handler para no bloquear respuestas a clientes. Aplica también a difusiones. Al agotar el presupuesto de hits el job falla y `record_result` marca el post como `FAILED`. Pendiente conocido: el adaptador del Bot API aún no conserva el `retry_after` exacto (ver D-04 en la auditoría); el userbot sí lo hace.
 
 ## 6. llama.cpp y Whisper — configuración operativa
 
 | Ajuste | Valor | Por qué |
 |---|---|---|
 | Gestión del server | Cuadra lo arranca/para solo (`ai/llm_server.py`: autostart + stop al cerrar) | Sin apps externas; libera VRAM al salir |
-| Concurrencia | `-np 1` | 4 GB VRAM: una inferencia a la vez; dos provocan swap a CPU |
-| Modelo | `Bonsai-8B-Q1_0.gguf` | ~2.4 GB VRAM @8K; mejor NLU del bake-off (`06_bakeoff_modelos.md`) |
-| GPU / contexto | `-ngl 99`, `-c 8192` | Todo el modelo en GPU; ventana de 8K tokens |
-| Contexto de prompt | presupuesto ~2–2.5K tokens | historial acotado (últimos ~12 mensajes + resumen + producto) |
+| Concurrencia | `-np 1` | En la laptop de 4 GB, una inferencia a la vez; dos provocan swap a CPU |
+| Modelo | `CUADRA_LLM_MODEL`; si el nombre no existe se usa el primer `.gguf` de `backend/models/` | En esta laptop: Nemotron 3 Nano 4B Q4 (~2.6 GB). El default histórico `Bonsai-8B-Q1_0.gguf` ya no está instalado. |
+| GPU / contexto | `-ngl 99`, `-c 8192` | Todo el modelo en GPU; ventana de 8K tokens (KV ~128 MiB) |
+| Contexto de prompt | `CUADRA_LLM_MAX_PROMPT_TOKENS=6000` | Presupuesto blando dentro de los 8K; deja 600 de salida y 400 de margen |
+| Historial | `CUADRA_HISTORY_WINDOW=30` | ~15 turnos; el recorte por presupuesto sigue actuando si la charla es más larga |
 | Whisper | `small` int8, CPU, 4 hilos (validar con audios reales) | VRAM intacta para el LLM. `large` descartado en CPU. Ver §6.2 |
 
 **Estrategia de respuesta:** el LLM **no redacta libre** para todo. Intención + slots en JSON; la respuesta comercial se arma desde **plantillas con ranuras** (precio, zona, stock, moneda) + retoque del LLM solo cuando hace falta. Rápido, consistente con la voz de marca y menos alucinaciones.
 
 ### 6.1 Gestión de la ventana de contexto del LLM
 
-El backend **arma el prompt, no lo acumula**. Presupuesto objetivo: **~2–2.5K tokens** por llamada (latencia estable con el modelo por defecto y 4 GB de VRAM):
+El backend **arma el prompt, no lo acumula**. Hay dos límites distintos:
+
+| Límite | Variable | Qué controla | Coste |
+|---|---|---|---|
+| Ventana dura | `CUADRA_LLM_CTX` (8192) | Tokens que el servidor reserva para prompt + salida | VRAM (KV cache) |
+| Presupuesto blando | `CUADRA_LLM_MAX_PROMPT_TOKENS` (6000) | Cuánto de esa ventana llena el agente | Latencia de prefill |
+| Salida + margen | `LLM_MAX_OUTPUT_TOKENS` (600) + `LLM_CONTEXT_SAFETY_TOKENS` (400) | No cortar la respuesta ni el JSON | — |
+
+El presupuesto efectivo es `min(MAX_PROMPT_TOKENS, CTX - salida - margen)`. Con 8K y 6000 quedan ~1.2K de aire. **Subir el presupuesto blando no consume VRAM**: el KV cache ya está reservado para 8K. Subir la ventana dura sí consume VRAM (~128 MiB por 8K en este modelo), así que se hace midiendo.
+
+Reparto típico (el total real varía; el presupuesto recorta primero el historial y luego los candidatos):
 
 | Componente | Contenido | ~Tokens |
 |---|---|---|
-| System prompt + few-shots | `03_persona_prompts.md` (versión compacta) | 600–800 |
-| Resumen rodante | Último resumen generado (cada ~10 mensajes se comprime la historia vieja en 2–3 líneas) | 100–150 |
-| Historial reciente | Últimos ~12 mensajes de `mensajes` | 800–1000 |
-| Contexto del producto | JSON estructurado: precio, moneda, stock, zona TCP, `especificaciones_json` | 150–300 |
+| System prompt + reglas | `03_persona_prompts.md` + reglas de persona | 700–900 |
+| Resumen rodante | Último resumen (cada ~10 mensajes) | 100–200 |
+| Historial reciente | Hasta 30 mensajes (~15 turnos) | variable |
+| Contexto del producto | Precio, moneda, stock, zona TCP, especificaciones, candidatos | 200–500 |
+| Evidencia del turno | Reservado para L3.8 (evidencia tipada antes de redactar) | variable |
 | Mensaje actual + tarea | Último mensaje + instrucción de NLU/respuesta | 50–150 |
 
 Reglas:
-- **NLU no usa historial completo**: clasificar intención = último mensaje + producto activo.
+- **El NLU ligero actual** usa los últimos 3 mensajes + el texto; no recibe hechos ni producto en juego. Es una decisión de latencia, no un límite de contexto; enriquecerlo es una mejora pendiente (C-10).
 - **El resumen rodante se persiste** en `conversations.context_json.summary` — sobrevive a reinicios.
 - Si el historial supera el presupuesto, se recorta por la cola (más viejo afuera, resumen cubre lo esencial).
-- Escalar el modelo (más parámetros) no está en el radar; gestionar contexto bien resuelve el 90% de los casos.
+- **Escalado:** el contexto es un parámetro de despliegue, no una decisión del agente. Un modelo remoto o uno local más grande sube `CUADRA_LLM_CTX` y `CUADRA_LLM_MAX_PROMPT_TOKENS` sin tocar la lógica. No se codifica «4 GB» en prompts, tools ni reglas de negocio; la laptop es el despliegue actual, no el techo del producto.
 
 ### 6.2 Calidad de transcripción (whisper)
 
@@ -251,7 +276,7 @@ Reglas:
   1. `sqlite3 cuadra.db ".backup backups\cuadra_YYYYMMDD.db"` — copia consistente compatible con WAL (nunca copiar el archivo a pelo mientras corre).
   2. `robocopy data\fotos backups\fotos /MIR`
   - Retener los últimos 7 días. `backups/` puede vivir en un disco externo.
-- **Integridad:** al arrancar, `PRAGMA quick_check`; si falla, restaurar desde el último backup bueno y dejar evento `corrupcion_bd` en `eventos`.
+- **Integridad:** al arrancar, `PRAGMA quick_check`; si falla, el core escribe un `CRITICAL` en el log y **sigue arrancando**. No hay restauración automática ni evento `corrupcion_bd`: el operador debe restaurar el último backup bueno. Está anotado como A-10/F-16 en el triage.
 - **Mantenimiento SQLite:** `VACUUM` manual mensual (BD pequeña, <1 min). Monitorear el tamaño de `cuadra.db-wal` en el panel Salud (si crece descontrolado, falta un checkpoint).
 - **Límites de tamaño:** imágenes de catálogo comprimidas a máx. 1280 px / ~500 KB al subir. Audios de clientes limitados a 2 min.
 
@@ -277,7 +302,7 @@ Reglas:
 
 - **Curaduría de grupos = 100% operador (nunca el bot):** el panel Grupos registra manualmente nombre, invite/chat id, zonas, identidad (`userbot` default), categorías permitidas, tope diario e intervalos. El scheduler solo publica en grupos activos cuya categoría coincida con la del producto; producto sin categoría → solo grupos sin restricción. No se modelan comunidades; solo grupos/canales. Ver `02_modelo_datos.md` §3 y `00_decisiones.md` §7.1–7.2.
 - **Publicación manual hoy, autopublicación después:** el operador elige producto/plantilla/grupos; el scheduler solo decide cuándo. La selección futura producto × grupo × franja será determinista (reglas + scoring), nunca por LLM. El panel Estrategia configura los defaults; ver `00_decisiones.md` §7.2.
-- Endpoints mínimos: `GET /api/health`, `GET /api/summary`; CRUD de catálogo `GET/POST/PATCH/DELETE /api/categories`, `/api/suppliers`, `/api/products` (+ `POST /api/products/{id}/images`, `PUT /api/products/{id}/main-image`, `DELETE /api/products/{id}/images/{image_id}`); LLM `GET /api/llm/status`, `GET /api/llm/models`, `POST /api/llm/start|stop|restart`; difusiones `GET/POST/PATCH/DELETE /api/broadcast-groups`, `GET/POST/PATCH /api/broadcasts`, `POST /api/broadcasts/{id}/send-now`, `POST /api/broadcasts/reevaluate`, `GET /api/broadcasts/{id}/posts`, estrategia `GET/PUT /api/settings/broadcast`; logs `GET /api/logs` (categoría, búsqueda y ventana); y (Hitos 5-8) `GET /api/conversations`, `GET /api/sales` (Fase 1 solo lectura); clientes `GET /api/customers`, `GET /api/customers/{id}`, `GET/PUT /api/customers/settings`, `POST /api/customers/scan-signals` y acciones administrativas (etiquetas, notas, señales, bloqueo y merge). Las imágenes se sirven en `GET /media/<local_path>` (sin PIN).
+- Endpoints mínimos: `GET /api/health`, `GET /api/summary`; CRUD de catálogo `GET/POST/PATCH/DELETE /api/categories`, `/api/suppliers`, `/api/products` (+ `POST /api/products/{id}/images`, `PUT /api/products/{id}/main-image`, `DELETE /api/products/{id}/images/{image_id}`); LLM `GET /api/llm/status`, `GET /api/llm/models`, `POST /api/llm/start|stop|restart`; difusiones `GET/POST/PATCH/DELETE /api/broadcast-groups`, `GET/POST/PATCH /api/broadcasts`, `POST /api/broadcasts/{id}/send-now`, `POST /api/broadcasts/reevaluate`, `GET /api/broadcasts/{id}/posts`, estrategia `GET/PUT /api/settings/broadcast`; logs `GET /api/logs` (categoría, búsqueda y ventana); ventas `GET /api/finance/sales` (no `/api/sales`); conversaciones `GET /api/conversations`; clientes `GET /api/customers`, `GET /api/customers/{id}`, `GET/PUT /api/customers/settings`, `POST /api/customers/scan-signals` y acciones administrativas (etiquetas, notas, señales, bloqueo y merge). Las imágenes de producto se sirven en `GET /media/fotos/<producto>/<imagen>` (sin PIN, solo ese subárbol).
 
 ## 9. Riesgos conocidos
 

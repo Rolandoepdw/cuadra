@@ -89,15 +89,21 @@ cd backend
 
 O simplemente copia cualquier `.gguf` a `backend\models\`.
 
-### 3.3 Modelo por defecto: `Bonsai-8B-Q1_0.gguf`
+### 3.3 Modelo por defecto: `CUADRA_LLM_MODEL` (el nombre debe existir)
 
-Elegido en el bake-off (ver `06_bakeoff_modelos.md`): 7/7 aciertos de intención,
-~71 tok/s y ~2.36 GB VRAM a 8K de contexto, ~1.08 GB en disco.
+El default histórico del código es `Bonsai-8B-Q1_0.gguf`, pero **ese archivo ya
+no está instalado**. Si el nombre configurado no existe, `llm_server` usa el
+primer `.gguf` de `backend/models/`. En la laptop actual eso es
+`NVIDIA-Nemotron-3-Nano-4B-Q4_K_M.gguf` (~2.64 GB, ~2.6 GB VRAM a 8K).
+Configura `CUADRA_LLM_MODEL` explícitamente para no depender del orden del
+directorio.
+
+Datos del bake-off (histórico, ver `06_bakeoff_modelos.md`):
 
 | Modelo                    | Disco   | NLU  | tok/s | VRAM @8K |
 | ------------------------- | ------- | ---- | ----- | -------- |
-| **Bonsai-8B-Q1_0** (def.) | 1.08 GB | 7/7  | 71    | ~2.36 GB |
-| Nemotron-3-Nano-4B-Q4     | 2.64 GB | 7/7  | 54    | ~2.60 GB |
+| Bonsai-8B-Q1_0 (histórico) | 1.08 GB | 7/7  | 71    | ~2.36 GB |
+| Nemotron-3-Nano-4B-Q4 (instalado) | 2.64 GB | 7/7  | 54    | ~2.60 GB |
 | Qwen3-VL-4B-Q4            | 2.33 GB | 7/7  | 45    | ~2.96 GB |
 | Qwen3.5-2B-Q6             | 1.45 GB | 7/7  | 84    | ~1.73 GB |
 | Qwen3.5-2B-Q4             | 1.18 GB | 7/7  | 96    | ~1.45 GB |
@@ -220,7 +226,7 @@ backend/data/
 | `CUADRA_LLM_PROVIDER`       | `openai`                            | `openai` \| `ollama`                   |
 | `CUADRA_LLM_BASE_URL`       | `http://127.0.0.1:8080/v1`          | Endpoint del server (`.../v1` en openai) |
 | `CUADRA_LLM_API_KEY`        | vacío                               | `--api-key` / `Authorization: Bearer`  |
-| `CUADRA_LLM_MODEL`          | `Bonsai-8B-Q1_0.gguf`               | Modelo por defecto                     |
+| `CUADRA_LLM_MODEL`          | `Bonsai-8B-Q1_0.gguf` (histórico; si no existe, primer `.gguf`) | Modelo por defecto |
 | `CUADRA_LLM_MODEL_PATH`     | vacío                               | Ruta explícita a un `.gguf`            |
 | `CUADRA_LLM_MODELS_DIR`     | `backend/models`                    | Carpeta de modelos                     |
 | `CUADRA_LLM_TIMEOUT_S`      | `120`                               | Timeout de una llamada al LLM          |
@@ -230,18 +236,30 @@ backend/data/
 | `CUADRA_LLM_BIN`            | `backend/tools/llamacpp/llama-server.exe` | Binario del server               |
 | `CUADRA_LLM_HOST` / `_PORT` | `127.0.0.1` / `8080`                | Host/puerto del server                 |
 | `CUADRA_LLM_GPU_LAYERS`     | `99`                                | Capas en GPU (`-ngl`)                  |
-| `CUADRA_LLM_CTX`            | `8192`                              | Ventana de contexto (`-c`)             |
+| `CUADRA_LLM_CTX`            | `8192`                              | Ventana dura del servidor (`-c`); consume VRAM |
+| `CUADRA_LLM_MAX_PROMPT_TOKENS` | `6000`                           | Presupuesto blando del prompt dentro de la ventana |
+| `CUADRA_LLM_MAX_OUTPUT_TOKENS` | `600`                            | Tokens reservados para la respuesta |
+| `CUADRA_LLM_CONTEXT_SAFETY_TOKENS` | `400`                         | Margen de seguridad del contexto |
+| `CUADRA_HISTORY_WINDOW`     | `30`                                | Mensajes de historial que entran como máximo |
+| `CUADRA_SUMMARY_EVERY`      | `10`                                | Mensajes entre resúmenes rodantes |
 | `CUADRA_LLM_EXTRA_ARGS`     | vacío                               | Flags extra de `llama-server`          |
 | `CUADRA_WHISPER_MODEL`      | `small`                             | STT                                    |
 | `CUADRA_WHISPER_LANGUAGE`   | vacío (auto)                        | `es` para fijar español                |
 | `CUADRA_WHISPER_THREADS`    | `4`                                 | Hilos CPU de Whisper                   |
 | `CUADRA_TELEGRAM_TOKEN`     | vacío (modo dummy)                  | Token del bot de Telegram              |
-| `CUADRA_TYPING_DELAY_MIN` / `_MAX` | `1` / `4`                     | Delay humano al responder (s)          |
+| `CUADRA_TYPING_DELAY_MIN` / `_MAX` | `0` / `0`                     | Delay humano al responder (s); desactivado por defecto |
 | `CUADRA_BUSINESS_START_HOUR` / `_END_HOUR` | `8` / `21`             | Horario simulado (America/Havana)      |
-| `CUADRA_OUT_OF_HOURS_DELAY_MIN` / `_MAX` | `5` / `15`           | Delay fuera de horario (s)             |
+| `CUADRA_OUT_OF_HOURS_DELAY_MIN` / `_MAX` | `0` / `0`             | Delay fuera de horario (s); desactivado por defecto |
 | `CUADRA_PIN`                | `0000`                              | PIN del dashboard                      |
 | `CUADRA_DEBUG`              | `1`                                 | Habilita `/api/debug/*`                |
 | `CUADRA_PORT`               | `8321`                              | Puerto de la API                       |
+
+**Escalado del contexto:** `CUADRA_LLM_CTX` es la ventana dura (VRAM) y
+`CUADRA_LLM_MAX_PROMPT_TOKENS` es el presupuesto blando (latencia). Subir el
+segundo no consume VRAM y es lo primero que se toca cuando el agente pierde
+hilo. Subir el primero sí consume KV cache (~128 MiB por 8K en el Nemotron) y
+se hace midiendo VRAM y p95. Un modelo remoto o local más grande solo cambia
+estas variables; el agente no debe asumir 4 GB.
 
 ## 9. Verificación final (5 minutos)
 

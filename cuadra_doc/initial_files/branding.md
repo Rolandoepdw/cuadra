@@ -1,3 +1,7 @@
+> **Documento histórico (2026-10).** No es la identidad visual vigente: la
+> paleta y el eslogan actuales están en `README.md` §Marca y la voz en
+> `03_persona_prompts.md`. Se conserva como material de origen; no promete 24/7.
+
 Para que este negocio funcione en Cuba, la identidad **no puede parecer un bot corporativo frío ni un canal de spam**. 
 
 Debe transmitir dos cosas fundamentales:

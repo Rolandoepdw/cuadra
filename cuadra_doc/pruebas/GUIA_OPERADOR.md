@@ -11,10 +11,10 @@ convierte los diarios en números. Los documentos de cliente y TCP son
 | Core | En línea, 18 migraciones aplicadas, integridad `ok` |
 | TCP | 4 (Proveedor Uno, Proveedor Dos, Proveedor Tres, Proveedor Cuatro), todos con `telegram_peer_id` |
 | Catálogo | 41 productos: Proveedor Uno 7, Proveedor Dos 15, Proveedor Tres 14, Proveedor Cuatro 5 |
-| Difusiones | 34 campañas (33 activas, 1 desactivada), **37 posts enviados, 0 fallos** |
+| Difusiones | 33 campañas del seed (32 activas, 1 desactivada) |
 | Estrategia | `repeat_passes = 1` verificado: ninguna campaña publicó dos veces en el mismo grupo |
-| LLM | **Caído** al escribir esto (`Salud` → `unreachable`). Arráncalo antes de la sesión |
-| Modo de ventas | **Asistido**: cada venta queda «Por aprobar» hasta que la apruebes |
+| LLM | En la sesión de referencia estaba **caído** (`Salud` → `unreachable`). Arráncalo antes de la sesión |
+| Modo de ventas | **Autónomo** (default actual): la venta se despacha al TCP sin aprobación manual |
 
 ### Lo que no se publicó (a propósito)
 
@@ -92,11 +92,11 @@ Dos avisos para la evaluación:
 
 | Modo | Qué pasa al confirmar el cliente | Cuándo usarlo |
 |---|---|---|
-| **Asistido** (actual) | Venta en «Por aprobar». **El TCP no recibe nada** hasta que pulses «Aprobar» en `Finanzas`. | Si quieres revisar cada venta y probar la aprobación. |
+| **Autónomo** (actual) | Despacha al TCP directamente. | Default de operación; recomendado para este test. |
+| **Asistido** | Venta en «Por aprobar». **El TCP no recibe nada** hasta que pulses «Aprobar» en `Finanzas`. | Si quieres revisar cada venta y probar la aprobación. |
 | **Híbrido** | Despacha solo si hay stock, zona cubierta y catálogo reciente; si no, pide aprobación. | Punto medio. |
-| **Autónomo** | Despacha al TCP directamente. | **Recomendado para este test**: 20 ventas sin que estés aprobando una por una. |
 
-Si dejas asistido, ten `Finanzas` abierto durante toda la sesión: cada venta
+Si cambias a asistido, ten `Finanzas` abierto durante toda la sesión: cada venta
 pendiente es un amigo esperando y un TCP que aún no ha recibido la orden.
 
 ## 6. Durante la sesión

@@ -1,8 +1,8 @@
 ---
 tipo: modelo_datos
 proyecto: Cuadra
-estado: implementado (migraciones 001–010)
-actualizado: 2026-10-30
+estado: implementado (migraciones 001–024)
+actualizado: 2026-11-29
 tags: [sqlite, schema, ventas, comisiones]
 ---
 
@@ -45,13 +45,13 @@ Verbatim en `backend/migrations/001_init.sql`. Resumen de referencia:
 | `conversations` | Sesión de atención | `status`: `ACTIVE`, `WAITING_TCP`, `CLOSED`; `identity`: `bot`/`userbot` (cuenta por la que entró y se responde) |
 | `messages` | Historial completo (contexto del LLM y auditoría) | `direction`: `INBOUND`/`OUTBOUND`; `author`: `customer`/`bot`/`tcp`/`operator`; `type`: `text`/`audio`/`image`/`document` |
 | `escalations` | Bucle crítico de consulta al TCP | `status`: `PENDING`, `ANSWERED`, `RESOLVED`, `CANCELLED`, `TIMEOUT` |
-| `sales` | Ventas y comisiones | `status`: `DRAFT` → `PENDING_APPROVAL` → `CONFIRMED` → `PAID` \| `CANCELLED`; `source`: `bot`/`operator`; `commission_type`: `FIXED`/`PERCENT` |
+| `sales` | Ventas y comisiones | `status`: `DRAFT`, `PENDING_APPROVAL`, `PENDING_DISPATCH`, `DISPATCHED`, `CONFIRMED`, `DELIVERED`, `SETTLED`, `CANCELLED`, `NEEDS_OPERATOR` (**no `PAID`**: se migró a `SETTLED`); `source`: `bot`/`operator`; `commission_type`: `FIXED`/`PERCENT` |
 | `broadcast_groups` | Grupos de difusión (canal-agnósticos) | `status`: `ACTIVE`, `PAUSED` (desactivado), `BLOCKED` (lista negra); `sender`: `bot`/`userbot` (default `userbot`); topes `max_posts_per_day`, `min/max_interval_s` (segundos); `peer_id` cachea el id de Telethon ya resuelto |
 | `group_categories` | Categorías permitidas por grupo (M:N) | — |
 | `zones` | Catálogo de zonas de mensajería | `name` único, `active` |
 | `group_zones` | Zonas asignadas por grupo (M:N) | — |
 | `supplier_delivery_zones` | Zonas de entrega asignadas a cada TCP (M:N) | — |
-| `broadcasts` | Campañas (plantilla con spintax) | `status`: `SCHEDULED`, `SENDING`, `FAILED` (recurrentes: `SCHEDULED` se reprograma cada ciclo; `COMPLETED` quedó obsoleto); `enabled` es el toggle reversible de publicación por campaña |
+| `broadcasts` | Campañas (plantilla con spintax) | `status`: `SCHEDULED`, `FAILED` (recurrentes: `SCHEDULED` se reprograma cada ciclo); `SENDING` existe en el CHECK pero **no se escribe**; `COMPLETED` quedó obsoleto; `enabled` es el toggle reversible de publicación por campaña |
 | `broadcast_group_links` | Selección manual opcional de grupos | — |
 | `broadcast_posts` | Log auditable de cada publicación (una fila por intento) | `status`: `QUEUED`/`SENT`/`FAILED`; `image_path`, `attempts`, `error`, `window_start` |
 | `jobs` | Cola persistente (sobrevive apagones) | `status`: `PENDING`, `IN_PROGRESS`, `COMPLETED`, `FAILED`; `next_retry_at` es el próximo turno (espera local o backoff); `rate_limit_hits` cuenta **solo** `FloodWait`/`PeerFlood` reales |
@@ -60,20 +60,20 @@ Verbatim en `backend/migrations/001_init.sql`. Resumen de referencia:
 | `settings` | Configuración mutable por clave | Defaults de difusión en `broadcast.default_*`; recurrencia en `broadcast.repeat_*`; pausa global en `broadcast.publishing` |
 | `schema_migrations` | Runner de migraciones (creada por `db.py`) | — |
 
-> **El esquema ejecutable manda:** la fuente de verdad son las migraciones de `backend/migrations/` aplicadas en orden (`001` base, `002` settings, `003` sender/imágenes, `004` userbot/zona/estrategia, `005` identidad de conversación, `006` ciclos de difusión, `007` zonas, `008` zonas por TCP, `009` rate limits de Telegram, `010` categorías de eventos, `011` controles de publicación). Este documento es el resumen de referencia; si divergen, se corrige el documento.
+> **El esquema ejecutable manda:** la fuente de verdad son las migraciones de `backend/migrations/` aplicadas en orden (24 ficheros: `001` base, `002` settings, `003` sender/imágenes, `004` userbot/zona/estrategia, `005` identidad de conversación, `006` ciclos de difusión, `007` zonas, `008` zonas por TCP, `009` rate limits de Telegram, `010` categorías de eventos, `011` controles de publicación, `012` observabilidad/turnos, `013` memoria/retrieval, `014` ventas/finanzas, `015` mutaciones de catálogo, `016` peer TCP, `017` follow-up, `018` pases por defecto, `019` trazas, `020` outcomes, `021` panel de clientes, `022` retención, `023` zonas por producto, `024` multi-categoría). Este documento es el resumen de referencia; si divergen, se corrige el documento.
 
 ## 3. Notas de implementación
 
 - **WAL + un solo escritor:** todo `INSERT/UPDATE` sale de cuadra-core. El dashboard escribe únicamente vía la API REST del core (nunca abre la BD directamente).
 - **`products.specifications_json`:** extensiones JSON1 de SQLite disponibles por defecto. Ejemplo:
   `{"car_cable": "Sí, incluido", "warranty": "6 meses", "beach_delivery": "24h"}` — se enriquece con cada respuesta del TCP y se inyecta en el contexto del LLM para no volver a preguntar.
-- **Fotografía histórica en `sales.context_json`:** al crear la venta se congela precio, moneda, comisión y zona del TCP del momento — una auditoría no puede depender de datos editables del catálogo.
+- **Fotografía histórica en `sales.context_json`:** al crear la venta se congela precio, moneda, comisión y zona del TCP del momento — una auditoría no puede depender de datos editables del catálogo. **Pendiente B-02:** cambiar la cantidad de una venta abierta aún recalcula con el catálogo vivo; el arreglo es usar el snapshot.
 - **Moneda explícita en todo:** ni precios ni comisiones sin `currency`/`commission_currency`. **`commission_currency` es intencional:** lo habitual es cobrar la comisión en USD aunque el precio esté en CUP. Conversiones (si algún día se necesitan) se hacen al registrar la venta, no al consultar.
 - **Identidad de cliente:** la llave natural es `(channel, identifier)`. El mismo cliente en Telegram y WhatsApp futuro son dos filas de `customer_channels` apuntando al mismo `customers.id` (el merge es manual/operativo). En Telegram, `identifier` es siempre el **id numérico**, nunca el `@usuario` (que puede cambiar de dueño).
-- **Rutas de imágenes:** relativas bajo `data/` (p. ej. `fotos/product_12/img_001.jpg`), nunca rutas absolutas — la BD es portable entre máquinas. Las imágenes se comprimen al subir (máx. 1280 px, ~500 KB).
+- **Rutas de imágenes:** relativas bajo `data/` (p. ej. `fotos/product_12/img_001.jpg`), nunca rutas absolutas — la BD es portable entre máquinas. Las imágenes se comprimen al subir (máx. 1280 px, ~500 KB) y se sirven solo bajo `/media/fotos/...`.
 - **Borrado lógico preferido:** `suppliers.active = 0` y `products.status = 'REMOVED'` en lugar de `DELETE` físico (las ventas y el historial referencian estas filas). `DELETE` físico reservado para datos sin referencias (imágenes sueltas, categorías sin usar).
-- **Regla de seguridad de categorías (anti-baneo):** el scheduler solo publica un producto en grupos `ACTIVE` cuyas categorías (`group_categories`) incluyan su `category_id`. **Producto con `category_id = NULL` solo va a grupos sin categorías asignadas** (grupos libres). La selección manual (`broadcast_group_links`) tiene prioridad sobre el auto-match, pero la regla de NULL se aplica igual.
-- **Userbot (Telethon):** `sender = 'userbot'` (default) publica con una cuenta normal (`backend/data/telegram_user.session`, creada con `scripts/telegram_login.py`). Esa cuenta también **atiende los 1:1 que entran por ella**: `conversations.identity` guarda `bot`/`userbot` y la respuesta sale por la misma cuenta. `sender = 'bot'` queda inactivo para difusiones (el bot sigue atendiendo los 1:1 que entran por él). Si la sesión no está configurada, el grupo falla con un error permanente visible en el log.
+- **Regla de seguridad de categorías (anti-baneo):** el scheduler solo publica un producto en grupos `ACTIVE` cuyas categorías (`group_categories`) incluyan su `category_id`. **Producto con `category_id = NULL` solo va a grupos sin categorías asignadas** (grupos libres). La selección manual (`broadcast_group_links`) tiene prioridad sobre el auto-match, pero la regla de NULL se aplica igual. **Pendiente B-03:** el atajo manual aún no aplica esa regla; el auto-match sí.
+- **Userbot (Telethon):** `sender = 'userbot'` (default) publica con una cuenta normal (`backend/data/telegram_user.session`, creada con `scripts/telegram_login.py`). Esa cuenta también **atiende los 1:1 que entran por ella**: `conversations.identity` guarda `bot`/`userbot` y la respuesta debería salir por la misma cuenta. **Pendiente D-02:** hoy la conversación abierta se busca por `(customer, channel)` y el último inbound reescribe `identity`; el arreglo es separar por identidad. `sender = 'bot'` queda inactivo para difusiones (el bot sigue atendiendo los 1:1 que entran por él). Si la sesión no está configurada, el grupo falla con un error permanente visible en el log.
 - **Solo grupos/canales:** las comunidades no son destinos publicables ni se modelan. `kind` no se implementó; `channel` sigue siendo el transporte (`telegram`/`whatsapp`).
 - **Zonas:** `zones` es un catálogo (como `categories`) con CRUD desde el dashboard (Catálogo → Zonas) y relación M:N con los grupos (`group_zones`). El producto hereda `suppliers.delivery_zone` (texto libre del TCP) al renderizar el token `{zona}`; el cruce de cobertura fino y el scoring multi-zona quedan para Fase 2.
 - **ID de producto:** las difusiones agregan `ID: <products.id>` si la plantilla no contiene `{id}`. El pipeline resuelve IDs explícitos antes de nombre/imagen/NLU.

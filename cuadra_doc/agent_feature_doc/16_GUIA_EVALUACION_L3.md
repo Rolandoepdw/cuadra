@@ -3,7 +3,7 @@ tipo: guia_evaluacion
 proyecto: Cuadra
 modulo: agente_ia
 estado: listo para ejecutar
-revisado: 2026-11-21
+revisado: 2026-11-29
 tags: [L3, evaluacion, dashboard, seed, TCP, cliente]
 ---
 
@@ -14,15 +14,21 @@ tags: [L3, evaluacion, dashboard, seed, TCP, cliente]
 ## 0. Arranque en cero
 
 1. Para el core: `.\stop_cuadra.ps1`.
-2. Desde la raíz del repo, borra la base y los logs:
-   ```powershell
-   Remove-Item backend\data\cuadra.db* -Force -ErrorAction SilentlyContinue
-   Remove-Item backend\data\logs\* -Recurse -Force -ErrorAction SilentlyContinue
-   ```
-3. Borra el chat con el bot en la cuenta **cliente** y en la cuenta **TCP**.
-4. En `backend/`, ejecuta el seed con el id numérico del TCP:
+2. **Backup obligatorio antes de borrar.** Si no puedes hacerlo, no sigas.
    ```powershell
    cd backend
+   New-Item -ItemType Directory -Force backups | Out-Null
+   sqlite3 data\cuadra.db ".backup backups\cuadra_pre_eval_$(Get-Date -Format yyyyMMdd_HHmm).db"
+   ```
+   El procedimiento completo está en `11_RUNBOOK_OPERACION.md` §8.
+3. Desde `backend/`, borra la base y los logs:
+   ```powershell
+   Remove-Item data\cuadra.db* -Force -ErrorAction SilentlyContinue
+   Remove-Item data\logs\* -Recurse -Force -ErrorAction SilentlyContinue
+   ```
+4. Borra el chat con el bot en la cuenta **cliente** y en la cuenta **TCP**.
+5. Ejecuta el seed con el id numérico del TCP:
+   ```powershell
    .\.venv\Scripts\python.exe scripts\seed_l3_eval.py --telegram-id 123456789 --telegram-handle "@mi_tcp"
    ```
    - `123456789` es el **id numérico** de la cuenta TCP; lo da `@userinfobot`
@@ -31,9 +37,10 @@ tags: [L3, evaluacion, dashboard, seed, TCP, cliente]
      interpreta `@` como splatting y se come el argumento.
    - Si no tienes el id a mano, ejecuta solo
      `scripts\seed_l3_eval.py` y enlaza el TCP luego en el dashboard.
-5. Arranca el core: `.\start_cuadra.ps1 -Background`.
-6. Abre `http://127.0.0.1:8321` (PIN `0000`).
-7. **Catálogo → Proveedores → `EVAL TCP`:** verifica que tenga tu `@usuario` y
+6. Vuelve a la raíz y arranca el core: `.\start_cuadra.ps1 -Background`.
+7. Abre `http://127.0.0.1:8321` con el PIN de tu `backend/.env` (`0000` solo si
+   no lo cambiaste).
+8. **Catálogo → Proveedores → `EVAL TCP`:** verifica que tenga tu `@usuario` y
    el peer id. Zonas: Playa y Marianao cubiertas; Centro no.
 
 Qué deja el seed: `EVAL TCP`, 28 productos `EVAL ...`, 2 clientes `eval-*`,
@@ -103,7 +110,7 @@ cd backend
 .\.venv\Scripts\python.exe scripts\eval_agent.py --suite offline
 ```
 
-Esperado: `100 % / 100 %` en tools; `15/15` en grounding y `8/8` en referencias.
+Esperado: `100 % / 100 %` en los **6 casos** del golden de tools; `15/15` en grounding y `8/8` en referencias.
 
 ## 4. Cierre
 

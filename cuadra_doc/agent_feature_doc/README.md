@@ -64,6 +64,7 @@ Fase 0 (medición). Las fases 0–5 ya están implementadas y commiteadas.
 | 15 | `14_VISION_Y_CAPACIDADES_DEL_AGENTE.md` | Visión L3: contrato de capacidades, orquestador, TurnFrame, grounding, modos y decisiones D11–D22. |
 | 16 | `15_PLAN_FASE_L3.md` | Plan ejecutable de L3: cortes L3.0–L3.7, migración multi-categoría, ranking, pruebas y criterios de encendido. |
 | 17 | `16_GUIA_EVALUACION_L3.md` | Guía para evaluar L3 con cuentas reales de cliente/TCP, dashboard, seed de fixtures y evaluadores. |
+| 18 | `17_TRIAGE_AUDITORIA.md` | Triage de los 170 hallazgos de la auditoría: bug, doc atrasada, decisión, duplicado o ya corregido. |
 | — | `../10_contexto_agente_ia.md` | Brief original que alimentó la propuesta. |
 
 ---
@@ -183,7 +184,7 @@ L3 lo corrige de forma estructural, no con otra cláusula:
 - **Grounding** (`ai/grounding.py`): toda afirmación de precio, stock, zona, fecha,
   estado de pedido, existencia o specs necesita evidencia del turno.
 - **Calidad antes que latencia:** sin tope de iteraciones ni de tools; solo un
-  watchdog de cuelgue (`AGENT_TURN_WATCHDOG_S`, default 180 s).
+  watchdog de cuelgue (`CUADRA_AGENT_TURN_WATCHDOG_S`, default 180 s).
 
 El plan está en `15_PLAN_FASE_L3.md` y la visión/decisiones en
 `14_VISION_Y_CAPACIDADES_DEL_AGENTE.md`. **L3.0 no cambia el comportamiento del
@@ -211,14 +212,25 @@ proveedor confirmó» y «sigo esperando».
 golden set `tests/golden/tools.jsonl` y `scripts/eval_tools.py`. Medición con el
 modelo local: **100 % de selección y 100 % de argumentos** en 6 casos. El default
 sigue en `off` para no añadir una llamada al modelo a cada turno; se enciende con
-`AGENT_TOOLS_MODE` + el modo del dominio.
+`CUADRA_AGENT_TOOLS_MODE` + el modo del dominio.
 
-**L3.7 está implementada en el árbol de trabajo**: golden sets de tools,
+**L3.7 está implementada y commiteada** (`6cdcaa9`): golden sets de tools,
 grounding y referencias, `scripts/eval_agent.py` (`offline`/`all`), tarjeta
-«Herramientas» en Métricas y runbook §10. Medición: tools 100/100, grounding
-15/15, referencias 8/8, NLU 60/61 (98.4 %) y composición sin fugas. La suite
-queda en **624 tests**. Pendiente: prueba de carga con el modelo, replay de 20
-conversaciones reales y revisión del runbook por otra persona.
+«Herramientas» en Métricas y runbook §10. Medición: tools **100 % en 6 casos**,
+grounding 15/15, referencias 8/8, NLU 60/61 (98.4 %) y composición sin fugas.
+La suite queda en **636 tests**. Pendiente: prueba de carga con el modelo,
+replay de 20 conversaciones reales y revisión del runbook por otra persona.
+
+**L3.7.1** (`aea8198`) endureció el contexto de posventa, la memoria, las
+escalaciones y la extracción de dirección. **P0 de la auditoría** (`e951158`)
+cerró la fuga de `/media`, el ledger de cantidad, el fallback de `FloodWait`, el
+`--reset` con turnos, el PIN del script de arranque y las rutas profundas del
+dashboard. El triage completo está en `17_TRIAGE_AUDITORIA.md`.
+
+**Contexto:** `CUADRA_LLM_CTX=8192` es la ventana dura (VRAM) y
+`CUADRA_LLM_MAX_PROMPT_TOKENS=6000` el presupuesto blando (latencia);
+`CUADRA_HISTORY_WINDOW=30`. No son un techo de 4 GB: un modelo local más grande
+o remoto sube ambos sin tocar el agente.
 
 **L3.5 (conocimiento) queda diferido** hasta que exista un corpus curado de
 políticas; sin corpus no se monta RAG.

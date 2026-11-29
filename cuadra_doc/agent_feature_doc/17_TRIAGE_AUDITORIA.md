@@ -16,7 +16,7 @@ tags: [auditoria, triage, L3, deuda, documentacion]
 ## 0. Regla de lectura
 
 La auditoría se hizo sobre `1d14260`. Este triage se contrasta contra
-`aea8198` (HEAD local, 629 tests). El código es la referencia de lo que el
+`e951158` (636 tests) y el ajuste de contexto de 2026-11-29. El código es la referencia de lo que el
 sistema hace; la doc es la referencia de lo que el sistema **debe** hacer.
 Cuando las dos discrepan, se decide explícitamente, no se deja la duda.
 
@@ -226,7 +226,7 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
 | F-05 | ALTA | DOC | README: prefijo `CUADRA_` en las tres variables. |
 | F-06 | ALTA | DOC | 00/01/03/10: delays reales 0 (o decisión de reactivarlos). |
 | F-07 | MEDIA | DUP D-08 | Gap 8 s obsoleto. |
-| F-08 | MEDIA | DOC | Presupuesto de contexto: 20 mensajes / 3200 tokens. |
+| F-08 | MEDIA | DOC | Presupuesto de contexto: 30 mensajes / 6000 tokens (ya alineado en código). |
 | F-09 | MEDIA | DOC | `_TABLE_LIMIT=10`. |
 | F-10 | MEDIA | DOC | README: los datos demo requieren `seed_real.json` local. |
 | F-11 | MEDIA | DOC | Planes: Ventas/Hito 8 ya están implementados. |
@@ -256,7 +256,7 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
 | G-03 | ALTA | DOC | Runbook: cambiar modo requiere reinicio (o mutar `config` en proceso). |
 | G-04 | ALTA | DOC | L3.7: no marcar «todas las métricas»; listar las pendientes. |
 | G-05 | ALTA | DOC | «tools 100/100» → «100 % en 6 casos». |
-| G-06 | ALTA | DOC | Estado git real: `aea8198`, 629 tests, sin push de 715/aea. |
+| G-06 | ALTA | DOC | Estado git real: `e951158` + este pase documental; 636 tests. |
 | G-07 | ALTA | DOC | Guía 16: BD temporal/`--db`, nunca borrar la real sin backup. |
 | G-08 | MEDIA | DOC | Bitácora: fecha real y entradas L3. |
 | G-09 | MEDIA | DEC | Umbral recall@3: elegir 90 % o 95 % y aplicarlo. |
@@ -269,7 +269,7 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
 | G-16 | MEDIA | DOC | Informe P0: la hipótesis C2 fue refutada. |
 | G-17 | MEDIA | DEC | Gobernador adaptativo: marcar abandonado y explicar el bucket. |
 | G-18 | MEDIA | DOC | Guía 16: PIN real del entorno, no `0000`. |
-| G-19 | MEDIA | DOC | Visión: 61 NLU y 629 tests. |
+| G-19 | MEDIA | DOC | Visión: 61 NLU y 636 tests. |
 | G-20 | BAJA | DOC | Ranking: disponibilidad es desempate, no peso 0.05. |
 | G-21 | MEDIA | DOC | Cierres: debounce real 0.8/2.5. |
 

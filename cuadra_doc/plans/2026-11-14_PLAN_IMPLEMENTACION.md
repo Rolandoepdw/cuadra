@@ -1,5 +1,12 @@
 # Plan de implementación y política de tiempos
 
+> **Documento histórico (2026-11-14).** Varias decisiones cambiaron: el delay
+> humano quedó desactivado, el gap fijo de 8 s se sustituyó por token bucket
+> (1.5 s + piso por chat), el gobernador adaptativo (`rate_factor`) no se
+> implementó, y las prioridades de cola no se invirtieron. La configuración
+> vigente está en `01_arquitectura.md` §5 y `config.py`; el triage está en
+> `agent_feature_doc/17_TRIAGE_AUDITORIA.md`.
+
 **Origen:** análisis del test real del 2026-11-13 (`2026-11-13_ANALISIS_TEST_REAL.md`).
 **Decisión del operador (2026-11-14):**
 - Se aceptan todas las propuestas del análisis.

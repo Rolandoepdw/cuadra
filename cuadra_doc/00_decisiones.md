@@ -43,14 +43,14 @@ Documento fuente de verdad. Todo lo que se decida posteriormente debe alinearse 
 
 - **Modelo:** comisionista multicanal. Cada venta genera comisión por producto/TCP.
 - **Productos:** el producto es una **presentación abstracta del TCP**, no un catálogo canónico. Un mismo objeto comercial en dos TCPs son **dos productos independientes**. No hay tabla base de productos; el agente compara en tiempo real entre productos candidatos del catálogo global. Evolución documentada (no implementada): `base_products` + `offers` si algún día se quiere deduplicar.
-- **Ventas:** el bot **puede crear** la venta a partir de la confirmación del TCP, pero queda en estado `DRAFT`/`PENDING_APPROVAL`. **El cierre del pago lo hace siempre el operador (dueño) desde el dashboard.** Flujo: `DRAFT → PENDING_APPROVAL → CONFIRMED → PAID` (+ `CANCELLED`).
+- **Ventas:** el bot **puede crear** la venta a partir de la confirmación del TCP. El flujo real usa `DRAFT`, `PENDING_APPROVAL`, `PENDING_DISPATCH`, `DISPATCHED`, `CONFIRMED`, `DELIVERED`, `SETTLED`, `CANCELLED` y `NEEDS_OPERATOR`; **no se usa `PAID`** (se migró a `SETTLED`). El cierre del pago lo hace el operador desde el dashboard.
 - **Moneda:** **USD y CUP** — precio y comisión con moneda explícita por registro.
 - **Identidad de cliente:** multi-canal desde el diseño (`customer_channels`: canal + identificador).
 
 ## 4. Disponibilidad y personalidad
 
 - **El bot NO promete 24/7.** Se comporta como un vendedor humano experto: puede estar "atendiendo a otro cliente" o "verificando con el almacén". Offline = silencio natural, sin excusas de "sistema caído".
-- Delays humanos: 1–4 s + simulación de "escribiendo…" antes de responder. Nunca respuesta instantánea.
+- Delays humanos: **desactivados por defecto** (`CUADRA_TYPING_DELAY_* = 0`, `CUADRA_OUT_OF_HOURS_DELAY_* = 0`). El anti-ban se gobierna con el token bucket y el piso por chat; si se reactivan, el rango recomendado es 1–4 s + «escribiendo…» y 5–15 s fuera de horario.
 
 ## 5. Política anti-ban (máxima prioridad)
 
@@ -105,10 +105,10 @@ Los **adaptadores de canal** se diseñan desde Fase 1 con la interfaz pensada pa
 ## 8. Restricciones de ingeniería
 
 - Un solo proceso Python para lógica de negocio, colas, scheduler y API del dashboard.
-- Dependencias mínimas del backend: `fastapi`, `uvicorn`, `aiogram`, `faster-whisper`, `httpx`, `APScheduler`, `telethon` (userbot) (+ `pillow` para imágenes).
+- Dependencias mínimas del backend: `fastapi`, `uvicorn`, `aiogram`, `faster-whisper`, `httpx`, `APScheduler`, `telethon` (userbot), `python-multipart` (subidas) y `fastembed` (capa semántica), (+ `pillow` para imágenes).
 - Dashboard (React/Vite) solo en `dashboard/`; el backend nunca depende de él en runtime (solo sirve su build estático).
 - Preferir soluciones nativas de Windows sobre Docker/WSL2 en todo lo posible.
-- **Ventana de contexto del LLM gestionada por el backend** (no "todo el historial"): últimos ~12 mensajes + resumen rodante + contexto estructurado del producto en JSON. Presupuesto objetivo ~2-2.5K tokens. Ver `01_arquitectura.md` §6.1.
+- **Ventana de contexto del LLM gestionada por el backend** (no "todo el historial"): últimos ~30 mensajes + resumen rodante + contexto estructurado del producto en JSON. El presupuesto blando es `CUADRA_LLM_MAX_PROMPT_TOKENS` (6000 por defecto) dentro de la ventana dura `CUADRA_LLM_CTX` (8192). No son un límite permanente de 4 GB: un modelo local más grande o uno remoto solo sube ambos valores. Ver `01_arquitectura.md` §6.1.
 
 ## 9. Agente conversacional: decisiones de la prueba #2
 
@@ -177,10 +177,10 @@ La prueba #5 confirmó que la venta y los banales ya funcionan, pero el bot segu
 - **La ficha es `description` + `specifications`, no solo `specifications_json`.** `pipeline._product_spec_corpus` y `guardrails._specs_corpus` incluyen la descripción y el nombre; `guardrails.SPEC_VALUE_HINTS` reconoce valores sin la etiqueta del tema («Ryzen 7» cubre `procesador`, «RTX 4060» cubre `tarjeta gráfica`, «1TB SSD» cubre `almacenamiento`). Sin esto, el guardrail rechazaba datos reales del catálogo y el bot preguntaba por ellos.
 - **Una petición abierta se responde con la ficha, sin compositor.** `_OPEN_DETAILS` detecta «propiedades», «características», «todo», «dime más», «qué tiene/trae». `_detail_entries` parte la descripción y las especificaciones en líneas con su tema; `_render_details` las enumera (máx. 6, 700 caracteres) y no inventa. Un dato concreto que la ficha ya trae («¿qué procesador?») también se responde determinísticamente: se elimina el doble `compose` + fallback de 6-8 s.
 - **Solo se escala el dato concreto que falta.** `_missing_spec_topics` compara el tema preguntado con la ficha; si falta, la respuesta dice «No tengo el dato de …; consulto al almacén y te confirmo» y se escala solo ese tema. La frase empieza por la negación para que el guardrail no la lea como afirmación. Una etiqueta genérica del NLU («propiedades», «detalles», «todo») no se escala.
-- **La búsqueda se responde con tabla, no con una cotización al azar.** `_category_listing` usa `catalog_table` + `_format_product_table`: bloque ``` con `ID`, `Producto`, `Precio` y `Características`, máximo `_TABLE_LIMIT = 8` filas, y cierre «¿Cuál te interesa? Dime el ID o el nombre.» La tabla funciona en WhatsApp y Telegram (Markdown). `_bare_category` detecta una categoría desnuda («laptop», «tengo laptops») y evita que `_maybe_handle_sale` venda un producto al azar. El guardrail de formato permite ``` solo cuando el llamador pasa `table=True` (`validate_reply(..., table=True)`).
+- **La búsqueda se responde con tabla, no con una cotización al azar.** `_category_listing` usa `catalog_table` + `_format_product_table`: bloque ``` con `ID`, `Producto`, `Precio` y `Características`, máximo `_TABLE_LIMIT = 10` filas, y cierre «¿Cuál te interesa? Dime el ID o el nombre.» La tabla funciona en WhatsApp y Telegram (Markdown). `_bare_category` detecta una categoría desnuda («laptop», «tengo laptops») y evita que `_maybe_handle_sale` venda un producto al azar. El guardrail de formato permite ``` solo cuando el llamador pasa `table=True` (`validate_reply(..., table=True)`).
 - **Las zonas se resuelven por cobertura, no por parecido.** `catalog.resolve_zones` devuelve todas las zonas nombradas; `resolve_zone` sigue siendo estricto para una venta. Una zona corta sin pista («La UCI») resuelve por clave (`_zone_key` ignora artículos y palabras de entrega). Si el cliente nombra varias («Marianao o La Lisa») y solo algunas están cubiertas, `_zone_coverage_outcome` responde `zone_partial_coverage`; si no nombra ninguna y pregunta por entrega, `_delivery_zones_outcome` lista las zonas reales del proveedor. Ya no se escala una pregunta de cobertura.
 - **Una no-respuesta del TCP no contamina la ficha.** `tcp_triage._NOT_AN_ANSWER` cubre «no recuerdo», «consulta en la base de datos», «no tengo esa información», etc. `handlers.tcp_process` deja la escalación `PENDING`, registra `escalation_unconfirmed` y no envía nada al cliente. El fallback guarda la respuesta bajo el tema canónico (`spec_topic(question, answer)`), no bajo `dato_proveedor`. `catalog.customer_specifications` filtra esos textos basura de la ficha y del prompt.
-- **Contexto y trazabilidad.** `HISTORY_WINDOW = 20` y `LLM_MAX_PROMPT_TOKENS = 3200`: 20 mensajes (~10 turnos) conservan el hilo sin salir del presupuesto. La traza de `pipeline._classify_light` registra `history_messages` y `history_window` para verificar cuánto contexto se está usando.
+- **Contexto y trazabilidad.** `HISTORY_WINDOW = 30` y `LLM_MAX_PROMPT_TOKENS = 6000`: 30 mensajes (~15 turnos) conservan el hilo usando el margen del contexto de 8K que ya se paga en VRAM. La ventana dura (`CUADRA_LLM_CTX`) y el presupuesto blando son parámetros de despliegue, no una decisión del agente: un modelo remoto o más grande puede subirlos sin cambiar la lógica. La traza de `pipeline._classify_light` registra `history_messages` y `history_window` para verificar cuánto contexto se está usando.
 
 ## 16. Zona, ficha y zonas por producto (prueba #6)
 

@@ -4,7 +4,7 @@ proyecto: Cuadra
 modulo: operacion_real
 estado: EN CURSO
 iniciado: 2026-11-07
-actualizado: 2026-11-09
+actualizado: 2026-11-29
 tags: [operacion, pruebas, end-to-end, telegram, ventas, tcp]
 ---
 
@@ -1575,3 +1575,28 @@ contexto `DISCOVERY`, `product_id` limpio, `sale_id`/`order_code` conservados.
 
 **Tests:** **478 OK** (4 nuevos en `PruebaOchoTests`). `check_all.ps1
 -SkipBuild` en verde.
+
+---
+
+## 11. Fase L3 (2026-11-19 a 2026-11-29)
+
+Los cortes L3.0–L3.7 están commiteados en `main`; no hubo push de los últimos
+commits. Resumen de lo ejecutado:
+
+| Corte | Commit | Qué dejó |
+|---|---|---|
+| L3.0–L3.4 | `9bc5076`…`86f24fd` | orquestador, TurnFrame, catálogo, ventas, memoria y escalaciones |
+| L3.6 | `045def3` | planner de tools en `shadow`/`on`, golden de 6 casos |
+| L3.7 | `6cdcaa9` | golden de grounding/referencias, evaluadores, panel de tools y runbook |
+| Seed + guía | `1d14260` | `seed_l3_eval.py` con cliente/TCP y guía 16 |
+| Dashboard | `715baa1` | migraciones resumidas y contexto sin desbordes |
+| L3.7.1 | `aea8198` | posventa selectivo, memoria, escalación, dirección y resumen |
+| P0 auditoría | `e951158` | `/media`, ledger, FloodWait, `--reset`, PIN y deep links |
+
+**Verificación:** 636 tests OK; `check_all.ps1 -SkipBuild` verde; dashboard
+recompilado con `base: "/"`.
+
+**Pendiente:** L3.5 (conocimiento) diferido; L3.8 mínimo (evidencia en el
+prompt, `on` que bloquea, negaciones ligadas y PII en trazas); prueba de carga,
+replay de 20 conversaciones y revisión del runbook. El triage de la auditoría
+está en `17_TRIAGE_AUDITORIA.md`.
