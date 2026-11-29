@@ -198,6 +198,23 @@ class ReservationTests(Phase3TestCase):
         self.assertEqual(ledger["supplier_payout"], 90.0)
         self.assertEqual(ledger["status"], "PENDING")
 
+    def test_quantity_update_writes_the_real_ledger_columns(self):
+        # B-01: commission_ledger has commission_earned/supplier_payout; the
+        # old SQL used commission/updated_at and rolled the whole update back.
+        sale = self.create_sale(product_id=1)
+        updated = sales.update_sale_quantity(self.conn, sale["id"], 2)
+
+        self.assertEqual(updated["quantity"], 2)
+        self.assertEqual(updated["amount"], 200.0)
+        self.assertEqual(updated["commission"], 20.0)
+
+        ledger = sales.get_ledger(self.conn, sale["id"])
+        self.assertEqual(ledger["sale_total"], 200.0)
+        self.assertEqual(ledger["commission_earned"], 20.0)
+        self.assertEqual(ledger["supplier_payout"], 180.0)
+        self.assertEqual(ledger["commission_currency"], "USD")
+        self.assertEqual(self.product(1)["stock_reserved"], 2)
+
     def test_sale_is_all_or_nothing_when_stock_is_exhausted(self):
         self.create_sale(product_id=4)
         with self.assertRaises(sales.Invalid):

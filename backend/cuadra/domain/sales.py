@@ -451,12 +451,6 @@ def update_sale_quantity(
         raise Invalid("quantity must be positive")
 
     sale = get_sale(conn, sale_id)
-    tracing.trace_call(
-        "sales.update_sale_quantity",
-        {"sale_id": sale_id, "new_quantity": new_quantity, "old_quantity": sale["quantity"] if sale else None},
-        None,
-        ok=True,
-    )
     if sale is None:
         raise Invalid("sale not found")
     if sale["status"] not in ("PENDING_DISPATCH", "PENDING_APPROVAL"):
@@ -481,40 +475,61 @@ def update_sale_quantity(
         product, new_quantity, product["currency"]
     )
 
-    with conn:
-        conn.execute(
-            """UPDATE sales
-               SET quantity = ?, amount = ?, commission_type = ?,
-                   commission = ?, commission_currency = ?, updated_at = ?
-             WHERE id = ?""",
-            (
-                new_quantity,
-                total,
-                ctype,
-                earned,
-                ccurrency,
-                _now(),
-                sale_id,
-            ),
+    try:
+        with conn:
+            conn.execute(
+                """UPDATE sales
+                   SET quantity = ?, amount = ?, commission_type = ?,
+                       commission = ?, commission_currency = ?, updated_at = ?
+                 WHERE id = ?""",
+                (
+                    new_quantity,
+                    total,
+                    ctype,
+                    earned,
+                    ccurrency,
+                    _now(),
+                    sale_id,
+                ),
+            )
+            conn.execute(
+                """UPDATE products
+                   SET stock_reserved = stock_reserved + ?, updated_at = ?
+                 WHERE id = ?""",
+                (diff, _now(), sale["product_id"]),
+            )
+            # Migration 014 names these columns commission_earned/supplier_payout
+            # (there is no `commission` or `updated_at` in commission_ledger).
+            conn.execute(
+                """UPDATE commission_ledger
+                   SET sale_total = ?, commission_earned = ?,
+                       commission_currency = ?, supplier_payout = ?
+                 WHERE sale_id = ?""",
+                (total, earned, ccurrency, payout, sale_id),
+            )
+    except Exception as exc:
+        tracing.trace_call(
+            "sales.update_sale_quantity",
+            {
+                "sale_id": sale_id,
+                "new_quantity": new_quantity,
+                "old_quantity": old_quantity,
+            },
+            None,
+            ok=False,
+            error=str(exc),
+            error_type=type(exc).__name__,
         )
-        conn.execute(
-            """UPDATE products
-               SET stock_reserved = stock_reserved + ?, updated_at = ?
-             WHERE id = ?""",
-            (diff, _now(), sale["product_id"]),
-        )
-        conn.execute(
-            """UPDATE commission_ledger
-               SET sale_total = ?, commission = ?, commission_currency = ?,
-                   updated_at = ?
-             WHERE sale_id = ?""",
-            (total, earned, ccurrency, _now(), sale_id),
-        )
+        raise
 
     updated_sale = get_sale(conn, sale_id)
     tracing.trace_call(
         "sales.update_sale_quantity",
-        {"sale_id": sale_id, "new_quantity": new_quantity, "old_quantity": sale["quantity"] if sale else None},
+        {
+            "sale_id": sale_id,
+            "new_quantity": new_quantity,
+            "old_quantity": old_quantity,
+        },
         {
             "sale_id": updated_sale["id"],
             "order_code": updated_sale["order_code"],

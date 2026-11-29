@@ -180,9 +180,19 @@ app.include_router(routes_llm.router)
 app.include_router(routes_logs.router)
 app.include_router(routes_debug.router)
 
-# Product images: /media/<local_path> (e.g. /media/fotos/product_1/img_1.jpg).
-config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-app.mount("/media", StaticFiles(directory=config.DATA_DIR), name="media")
+# Product images: /media/fotos/<product>/<image>. Only that subtree is public;
+# the rest of DATA_DIR (Telegram session, SQLite DB, backups, logs, audios)
+# must never be reachable over HTTP.
+_media_dir = config.DATA_DIR / "fotos"
+_media_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/media/fotos", StaticFiles(directory=_media_dir), name="media")
+
+
+@app.get("/media/{path:path}", include_in_schema=False)
+async def media_not_found(path: str):
+    """Anything outside /media/fotos is not public, even if it exists."""
+    return JSONResponse({"detail": "not found"}, status_code=404)
+
 
 
 @app.get("/", include_in_schema=False)

@@ -290,6 +290,12 @@ def _reset(conn) -> None:
             f"DELETE FROM escalations WHERE conversation_id IN ({cmarks})",
             conversations_ids,
         )
+        # turns.conversation_id has no ON DELETE CASCADE (migration 012), so
+        # deleting the conversation with an existing turn raises a FK error.
+        conn.execute(
+            f"DELETE FROM turns WHERE conversation_id IN ({cmarks})",
+            conversations_ids,
+        )
         conn.execute(
             f"DELETE FROM conversations WHERE id IN ({cmarks})",
             conversations_ids,

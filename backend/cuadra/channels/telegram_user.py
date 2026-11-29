@@ -588,8 +588,19 @@ async def send_text(target: str, text: str) -> str | None:
                 entity, text, link_preview=False, parse_mode=parse_mode
             )
         except Exception as exc:  # noqa: BLE001 - entities rejected: resend plain
-            from telethon.errors import RPCError
+            from telethon.errors import (
+                FloodWaitError,
+                PeerFloodError,
+                RPCError,
+                SlowModeWaitError,
+            )
 
+            # A flood/slow-mode/peer-flood answer is not "entities rejected".
+            # Resending plain would ignore the account cooldown and can turn a
+            # temporary limit into a blocked account. Let the outer handler
+            # persist the cooldown and raise RateLimited.
+            if isinstance(exc, (FloodWaitError, SlowModeWaitError, PeerFloodError)):
+                raise
             if parse_mode is None or not isinstance(exc, RPCError):
                 raise
             sent = await client.send_message(entity, text, link_preview=False)

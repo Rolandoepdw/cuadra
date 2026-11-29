@@ -10,7 +10,7 @@
 # Examples:
 #   .\start_cuadra.ps1              # foreground (Ctrl+C to stop)
 #   .\start_cuadra.ps1 -Background  # background, log to data\logs\core.out.log
-#   .\start_cuadra.ps1 -Host 127.0.0.1 -Port 8321
+#   .\start_cuadra.ps1 -BindHost 127.0.0.1 -Port 8321
 
 [CmdletBinding()]
 param(
@@ -27,6 +27,23 @@ $backend = Join-Path $root "backend"
 $python = Join-Path $backend ".venv\Scripts\python.exe"
 $script:exitCode = 0
 
+# Read the same PIN the core gets. Hard-coding 0000 made every readiness probe
+# fail as soon as the operator changed CUADRA_PIN.
+$pin = $env:CUADRA_PIN
+if (-not $pin) {
+    $envFile = Join-Path $backend ".env"
+    if (Test-Path $envFile) {
+        $pinLine = Get-Content $envFile |
+            Where-Object { $_ -match '^\s*CUADRA_PIN\s*=' } |
+            Select-Object -First 1
+        if ($pinLine) {
+            $pin = ($pinLine -split '=', 2)[1].Trim().Trim('"').Trim("'")
+        }
+    }
+}
+if (-not $pin) { $pin = "0000" }
+$pinHeader = @{ "X-PIN" = $pin }
+
 try {
     if (-not (Test-Path $python)) {
         throw "No encuentro el entorno virtual en $python. Crea el venv en backend\.venv primero."
@@ -41,7 +58,7 @@ try {
     try {
         # The health endpoint inspects the LLM/GPU and can take ~5 s on this
         # laptop, so a 2 s probe would misread a healthy core as missing.
-        $resp = Invoke-WebRequest -Uri $healthUrl -Headers @{ "X-PIN" = "0000" } -UseBasicParsing -TimeoutSec 10
+        $resp = Invoke-WebRequest -Uri $healthUrl -Headers $pinHeader -UseBasicParsing -TimeoutSec 10
         $coreIsUp = ($resp.StatusCode -eq 200)
     } catch { }
 
@@ -120,7 +137,7 @@ try {
         for ($i = 0; $i -lt 30; $i++) {
             Start-Sleep -Seconds 1
             try {
-                $resp = Invoke-WebRequest -Uri $health -Headers @{ "X-PIN" = "0000" } -UseBasicParsing -TimeoutSec 10
+                $resp = Invoke-WebRequest -Uri $health -Headers $pinHeader -UseBasicParsing -TimeoutSec 10
                 if ($resp.StatusCode -eq 200) { $ready = $true; break }
             } catch { }
         }
