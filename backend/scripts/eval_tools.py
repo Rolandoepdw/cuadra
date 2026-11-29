@@ -82,11 +82,17 @@ async def run() -> dict:
             error = f"{type(exc).__name__}: {exc}"
         first = calls[0] if calls else None
         selected = first.name if first is not None else None
+        forbidden = set(row.get("must_not_call") or [])
+        selected_names = [call.name for call in calls]
+        violations = sorted(forbidden & set(selected_names))
+        constraint_ok = not violations
         accepted = row.get("accepted") or [
             {"tool": row["expected_tool"], "args": row["expected_args"]}
         ]
-        selected_ok = any(selected == item["tool"] for item in accepted)
-        selected_args_ok = any(
+        selected_ok = constraint_ok and any(
+            selected == item["tool"] for item in accepted
+        )
+        selected_args_ok = constraint_ok and any(
             selected == item["tool"] and _args_match(first.args, item["args"])
             for item in accepted
         )
@@ -102,7 +108,9 @@ async def run() -> dict:
                 "selected_args": first.args if first is not None else None,
                 "selection_ok": selected_ok,
                 "args_ok": selected_args_ok,
-                "must_not_call": row.get("must_not_call") or [],
+                "must_not_call": sorted(forbidden),
+                "must_not_ok": constraint_ok,
+                "constraint_violations": violations,
                 "error": error,
             }
         )
@@ -111,6 +119,9 @@ async def run() -> dict:
         "total": len(rows),
         "tool_selection_accuracy": round(100 * selection_ok / total, 1),
         "tool_args_accuracy": round(100 * args_ok / total, 1),
+        "constraint_violations": sum(
+            1 for row in results if not row["must_not_ok"]
+        ),
         "results": results,
     }
 
@@ -128,12 +139,22 @@ def main() -> int:
         f"({report['total']} casos)"
     )
     print(f"tool_args_accuracy      = {report['tool_args_accuracy']} %")
+    print(f"constraint_violations   = {report['constraint_violations']}")
     for row in report["results"]:
-        mark = "OK " if row["selection_ok"] and row["args_ok"] else "FAIL"
+        mark = (
+            "OK "
+            if row["selection_ok"] and row["args_ok"] and row["must_not_ok"]
+            else "FAIL"
+        )
         print(
             f"  [{mark}] {row['id']}: esperado {row['expected_tool']}, "
             f"elegido {row['selected_tool']}"
         )
+        if row["constraint_violations"]:
+            print(
+                "         prohibidas: "
+                + ", ".join(row["constraint_violations"])
+            )
         if row["error"]:
             print(f"         error: {row['error']}")
     return 0

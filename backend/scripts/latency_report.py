@@ -40,9 +40,20 @@ def percentile(values: list[float], p: float) -> float | None:
     return ordered[rank - 1]
 
 
+def _parse(moment: str) -> datetime:
+    """Accept both production ISO timestamps and the legacy space format."""
+    text = str(moment).strip().replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        parsed = datetime.strptime(text, _UTC_FMT)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
 def _local(moment: str) -> datetime:
-    utc = datetime.strptime(moment, _UTC_FMT).replace(tzinfo=timezone.utc)
-    return utc.astimezone(HAVANA)
+    return _parse(moment).astimezone(HAVANA)
 
 
 def _stats(rows: list[dict]) -> dict:
@@ -60,7 +71,7 @@ def _stats(rows: list[dict]) -> dict:
 
 def analyze(rows: list[dict], gap_minutes: float = 30) -> dict:
     """Split telemetry into overall, per-purpose, per-hour and idle/warm stats."""
-    ordered = sorted(rows, key=lambda row: row["created_at"])
+    ordered = sorted(rows, key=lambda row: _parse(row["created_at"]))
     by_hour: dict[int, list[dict]] = {}
     by_purpose: dict[str, list[dict]] = {}
     idle: list[dict] = []
@@ -94,7 +105,7 @@ def fetch(days: float, purpose: str | None) -> list[dict]:
     try:
         sql = """SELECT created_at, purpose, latency_ms, ok
                  FROM llm_calls
-                 WHERE created_at >= datetime('now', ?)"""
+                 WHERE datetime(created_at) >= datetime('now', ?)"""
         args: list = [f"-{days} days"]
         if purpose:
             sql += " AND purpose = ?"

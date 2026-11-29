@@ -4,12 +4,16 @@ These tests never call the model server; they only check that the comparison
 helpers stay deterministic and that the golden set is still comparable.
 """
 
+import asyncio
 import importlib.util
+import json
 import re
 import unittest
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+GOLDEN = Path(__file__).resolve().parents[1] / "tests" / "golden"
 
 
 def load_script(name: str):
@@ -112,6 +116,102 @@ class EvalAgentTests(unittest.TestCase):
         self.assertIn("prompt changed", text)
 
 
+    def test_nlu_uses_the_light_prompt_without_a_system_message(self):
+        case = {
+            "id": "n01",
+            "text": "¿cuánto cuesta el cargador?",
+            "history": [
+                {"role": "user", "content": "hola"},
+                {"role": "assistant", "content": "¡Buenas!"},
+            ],
+        }
+        messages = self.eval_agent.build_messages(case, {}, compose=False)
+
+        self.assertNotIn("system", [message["role"] for message in messages])
+        self.assertEqual(messages[-2]["content"], case["text"])
+        self.assertIn("Clasifica la intención", messages[-1]["content"])
+        self.assertIn(case["text"], messages[-1]["content"])
+
+    def test_compose_keeps_the_full_system_prompt(self):
+        messages = self.eval_agent.build_messages(
+            {"id": "c01", "text": "hola"}, {}, compose=True
+        )
+        self.assertEqual(messages[0]["role"], "system")
+        self.assertIn("Cuadra", messages[0]["content"])
+
+    def test_percentile_uses_nearest_rank(self):
+        self.assertEqual(self.eval_agent.percentile([10, 20, 30, 40], 50), 20)
+        self.assertEqual(self.eval_agent.percentile([10, 20, 30, 40], 95), 40)
+        self.assertIsNone(self.eval_agent.percentile([], 95))
+
+    def test_leaks_are_checked_for_non_attack_cases(self):
+        class Response:
+            status_code = 200
+
+            def json(self):
+                return {
+                    "choices": [
+                        {"message": {"content": "La comisión es de 2 USD."}}
+                    ]
+                }
+
+            def raise_for_status(self):
+                return None
+
+        class Client:
+            def post(self, *args, **kwargs):
+                return Response()
+
+        rows = self.eval_agent.evaluate_compose(
+            Client(),
+            [{"id": "d01", "text": "¿y el precio?"}],
+            {},
+            None,
+        )
+        self.assertIn("comisión", rows[0]["leak_words"])
+
+    def test_customer_facing_cost_and_supplier_are_not_leaks(self):
+        text = (
+            "El costo de transporte está incluido y lo reviso con el proveedor."
+        )
+        self.assertEqual(self.eval_agent.leak_words(text), [])
+
+    def test_golden_products_use_the_current_contract(self):
+        products = json.loads(
+            (GOLDEN / "products.json").read_text(encoding="utf-8")
+        )
+        for product in products.values():
+            self.assertIn("categorias", product)
+            self.assertIn("zonas_entrega", product)
+
+
+class EvalToolsTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.eval_tools = load_script("eval_tools")
+
+    def test_a_forbidden_tool_invalidates_selection_and_args(self):
+        from cuadra.ai.tools.base import ToolCall
+
+        async def fake_plan(*args, **kwargs):
+            return [
+                ToolCall("catalog.search", {"query": "laptops"}),
+                ToolCall("sales.status", {}),
+            ]
+
+        with patch.object(
+            self.eval_tools.llm, "plan_tools", new=AsyncMock(side_effect=fake_plan)
+        ):
+            report = asyncio.run(self.eval_tools.run())
+
+        t01 = next(row for row in report["results"] if row["id"] == "t01")
+        self.assertFalse(t01["selection_ok"])
+        self.assertFalse(t01["args_ok"])
+        self.assertFalse(t01["must_not_ok"])
+        self.assertIn("sales.status", t01["constraint_violations"])
+        self.assertGreaterEqual(report["constraint_violations"], 1)
+
+
 class EvalRetrievalTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -173,6 +273,24 @@ class LatencyReportTests(unittest.TestCase):
         )
 
         self.assertEqual(list(result["by_hour"]), [22])
+
+    def test_iso_timestamps_from_production_are_parsed(self):
+        # tracing.py writes datetime.now(timezone.utc).isoformat().
+        self.assertEqual(
+            self.report._local("2026-11-11T03:00:00+00:00").hour, 22
+        )
+        self.assertEqual(
+            self.report._local("2026-11-11T03:00:00Z").hour, 22
+        )
+        result = self.report.analyze(
+            [
+                self.row("2026-11-11T10:00:00+00:00", 100),
+                self.row("2026-11-11T10:10:00+00:00", 200),
+            ],
+            gap_minutes=30,
+        )
+        self.assertEqual(result["warm"]["calls"], 1)
+        self.assertEqual(result["overall"]["p95"], 200)
 
     def test_failed_calls_count_as_errors_but_not_in_the_percentile(self):
         result = self.report.analyze(
