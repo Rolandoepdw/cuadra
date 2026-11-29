@@ -2080,7 +2080,7 @@ class LogisticsZonePostSaleTests(Phase1TestCase):
                 conn, "telegram", "55500001", "Cliente"
             )
             return conversations.get_or_create_open_conversation(
-                conn, customer["id"], "telegram", identity="bot"
+                conn, customer["id"], "telegram", identity="userbot"
             )
         finally:
             conn.close()
@@ -2470,7 +2470,7 @@ class ConversationPolishTests(Phase1TestCase):
                 conn, "telegram", "55500001", "Cliente"
             )
             conversation = conversations.get_or_create_open_conversation(
-                conn, customer["id"], "telegram", identity="bot"
+                conn, customer["id"], "telegram", identity="userbot"
             )
             conversation_id = conversation["id"]
             for key, value in (
@@ -3197,7 +3197,7 @@ class PruebaOchoTests(Phase1TestCase):
                 conn, "telegram", "55500001", "Cliente"
             )
             return conversations.get_or_create_open_conversation(
-                conn, customer["id"], "telegram", identity="bot"
+                conn, customer["id"], "telegram", identity="userbot"
             )
         finally:
             conn.close()

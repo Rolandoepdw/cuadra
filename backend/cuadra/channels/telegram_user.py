@@ -1,11 +1,11 @@
 """Telegram userbot channel (Telethon).
 
-Used ONLY for broadcast groups whose `sender` is `userbot`. Conversational flows
-stay on the Bot API: running both on the same chats would duplicate replies.
+The single Telegram channel: inbound 1:1 (customers and TCP), outbound replies
+and broadcast groups. The Bot API was retired; there is no second account.
 
 The userbot is optional. It starts only when api_id/api_hash and a session file
-exist; otherwise the core keeps running with the bot. Create the session once
-with `python scripts/telegram_login.py` while cuadra-core is stopped.
+exist; otherwise the core keeps running without Telegram. Create the session
+once with `python scripts/telegram_login.py` while cuadra-core is stopped.
 """
 
 import asyncio

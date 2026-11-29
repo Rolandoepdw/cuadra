@@ -19,7 +19,7 @@ from unittest.mock import AsyncMock, patch
 
 from cuadra import config, db
 from cuadra.ai import handlers, ingest
-from cuadra.channels import telegram, telegram_user
+from cuadra.channels import telegram_user
 from cuadra.domain import catalog, conversations
 
 
@@ -290,41 +290,15 @@ class TelegramIdentityTests(unittest.TestCase):
             asyncio.run(handlers.resolve_supplier_peer({"supplier_id": 1}))
         self.assertIsNone(self._supplier(1)["telegram_peer_id"])
 
-    # --------------------------------------------------------- bot chat guard
+    # ------------------------------------------------------ single channel
 
-    def test_bot_ignores_group_chats(self):
-        with patch("cuadra.channels.telegram.ingest.ingest_incoming") as ingest_mock:
-            asyncio.run(
-                telegram._handle(
-                    None,
-                    identifier="-1001234567890",
-                    from_user=None,
-                    type="text",
-                    body="hola grupo",
-                    chat_type="supergroup",
-                )
-            )
-        ingest_mock.assert_not_called()
+    def test_only_the_userbot_is_available(self):
+        from cuadra.channels import get_adapter, get_sender
 
-    def test_bot_accepts_private_chats_and_forwards_the_handle(self):
-        user = SimpleNamespace(full_name="Cliente", username="cliente_tg")
-        with patch("cuadra.channels.telegram.ingest.ingest_incoming") as ingest_mock:
-            asyncio.run(
-                telegram._handle(
-                    None,
-                    identifier="123456",
-                    from_user=user,
-                    type="text",
-                    body="hola",
-                    chat_type="private",
-                )
-            )
-
-        ingest_mock.assert_called_once()
-        kwargs = ingest_mock.call_args.kwargs
-        self.assertEqual(kwargs["identifier"], "123456")
-        self.assertEqual(kwargs["handle"], "cliente_tg")
-        self.assertEqual(kwargs["identity"], "bot")
+        self.assertIs(get_adapter("telegram"), telegram_user)
+        self.assertIs(get_adapter("telegram", "bot"), telegram_user)
+        self.assertIs(get_sender("userbot"), telegram_user)
+        self.assertIsNone(get_sender("bot"))
 
     # ---------------------------------------------------------- startup alert
 

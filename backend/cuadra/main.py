@@ -1,7 +1,7 @@
 ﻿"""cuadra-core entrypoint — single-service runtime.
 
 One process runs: dashboard API, job queue, broadcast scheduler and the
-Telegram channel (polling). See cuadra_doc/01_arquitectura.md.
+Telegram userbot. See cuadra_doc/01_arquitectura.md.
 """
 
 import asyncio
@@ -27,7 +27,6 @@ from cuadra.api import (
     routes_logs,
     routes_settings,
 )
-from cuadra.channels import telegram as telegram_channel
 from cuadra.channels import telegram_user
 from cuadra.domain import catalog, events
 from cuadra.domain.errors import DomainError, NotFound
@@ -122,7 +121,6 @@ async def lifespan(app: FastAPI):
     except Exception:  # noqa: BLE001 - retrieval must never block startup
         log.exception("could not queue the initial product reindex")
     scheduler_broadcasts.start()
-    await telegram_channel.start()
     await telegram_user.start()
 
     # Bring up the local llama.cpp server in the background so the API is
@@ -143,7 +141,6 @@ async def lifespan(app: FastAPI):
     if llm_task is not None and not llm_task.done():
         llm_task.cancel()
     await telegram_user.stop()
-    await telegram_channel.stop()
     scheduler_broadcasts.stop()
     await queue.stop()
     await asyncio.to_thread(llm_server.stop)

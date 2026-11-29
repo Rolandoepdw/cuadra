@@ -105,7 +105,7 @@ class SeedResetTests(unittest.TestCase):
                 conn, "telegram", "eval-reset-test"
             )
             conversation = conversations.get_or_create_open_conversation(
-                conn, customer["id"], "telegram", identity="bot"
+                conn, customer["id"], "telegram", identity="userbot"
             )
             conn.execute(
                 """INSERT INTO turns (conversation_id, status, due_at)

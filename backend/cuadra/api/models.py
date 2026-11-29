@@ -106,7 +106,7 @@ class BroadcastGroupIn(BaseModel):
     target: str = Field(min_length=1, max_length=255)
     name: str = Field(min_length=1, max_length=120)
     zone_ids: list[int] = Field(default_factory=list)
-    sender: Literal["bot", "userbot"] | None = None
+    sender: Literal["userbot"] | None = None
     status: Literal["ACTIVE", "PAUSED", "BLOCKED"] = "ACTIVE"
     max_posts_per_day: int | None = Field(default=None, ge=0, le=1000)
     min_interval_s: int | None = Field(default=None, ge=0, le=604800)
@@ -120,7 +120,7 @@ class BroadcastGroupPatch(BaseModel):
     target: str | None = Field(default=None, min_length=1, max_length=255)
     name: str | None = Field(default=None, min_length=1, max_length=120)
     zone_ids: list[int] | None = None
-    sender: Literal["bot", "userbot"] | None = None
+    sender: Literal["userbot"] | None = None
     status: Literal["ACTIVE", "PAUSED", "BLOCKED"] | None = None
     max_posts_per_day: int | None = Field(default=None, ge=0, le=1000)
     min_interval_s: int | None = Field(default=None, ge=0, le=604800)

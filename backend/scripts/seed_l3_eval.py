@@ -236,7 +236,7 @@ def _customer(conn, identifier: str, name: str) -> dict:
 
 def _conversation(conn, customer_id: int) -> dict:
     return conversations.get_or_create_open_conversation(
-        conn, customer_id, "telegram", identity="bot"
+        conn, customer_id, "telegram", identity="userbot"
     )
 
 

@@ -76,7 +76,7 @@ async def debug_message(payload: DebugMessageIn) -> dict:
         type="text",
         body=payload.text,
         customer_name=payload.customer_name,
-        identity="bot",
+        identity="userbot",
         external_id=payload.external_id,
     )
     base = {
@@ -130,7 +130,7 @@ async def debug_audio(
     try:
         customer = conversations.get_or_create_customer(conn, channel, identifier)
         conversation = conversations.get_or_create_open_conversation(
-            conn, customer["id"], channel, identity="bot"
+            conn, customer["id"], channel, identity="userbot"
         )
         inbound = conversations.add_message(
             conn,

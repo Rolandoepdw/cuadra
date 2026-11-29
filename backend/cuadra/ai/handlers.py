@@ -115,7 +115,7 @@ async def send_message(payload: dict) -> None:
     if target is None:
         log.warning("no channel identifier for conversation %s", conversation_id)
         return
-    identity = conversation.get("identity") or "bot"
+    identity = conversation.get("identity") or "userbot"
     adapter = channels.get_adapter(conversation["channel"], identity)
     if adapter is None:
         log.warning(
@@ -667,7 +667,7 @@ async def send_message(payload: dict) -> None:
     if target is None:
         log.warning("no channel identifier for conversation %s", conversation_id)
         return
-    identity = conversation.get("identity") or "bot"
+    identity = conversation.get("identity") or "userbot"
     adapter = channels.get_adapter(conversation["channel"], identity)
     if adapter is None:
         log.warning(

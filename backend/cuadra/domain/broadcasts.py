@@ -26,7 +26,7 @@ log = logging.getLogger("cuadra.broadcasts")
 
 CHANNELS = ("telegram", "whatsapp")
 GROUP_STATUSES = ("ACTIVE", "PAUSED", "BLOCKED")
-SENDERS = ("bot", "userbot")
+SENDERS = ("userbot",)
 SPINTAX_MAX_PASSES = 30
 
 

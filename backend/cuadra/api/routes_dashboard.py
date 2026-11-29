@@ -9,8 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from cuadra import __version__, config, db
 from cuadra.api.auth import require_pin
-from cuadra.channels import rate_limit, telegram as telegram_channel
-from cuadra.channels import telegram_user
+from cuadra.channels import rate_limit, telegram_user
 from cuadra.ai import llm, llm_server, queue
 from cuadra.domain import clock, customer_panel
 
@@ -60,7 +59,6 @@ async def health() -> dict:
             "memory": server["memory"],
             "process_ram_mib": server["process_ram_mib"],
         },
-        "telegram_channel": telegram_channel.mode(),
         "telegram_user": telegram_user.status(),
         "debug": config.DEBUG,
     }

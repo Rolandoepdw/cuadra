@@ -79,9 +79,6 @@ export function HealthPanel() {
             <div className="flex flex-wrap gap-2 text-sm">
               <Badge variant="secondary">v{data.version}</Badge>
               <Badge variant="outline">uptime {formatUptime(data.uptime_s)}</Badge>
-              <Badge variant={data.telegram_channel === "polling" ? "success" : "secondary"}>
-                Telegram: {data.telegram_channel}
-              </Badge>
               <Badge
                 variant={data.telegram_user?.connected ? "success" : "secondary"}
                 title={data.telegram_user?.error ?? data.telegram_user?.session_file ?? ""}

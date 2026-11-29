@@ -94,7 +94,6 @@ export interface Health {
     memory?: LlmMemory | null;
     process_ram_mib?: number | null;
   };
-  telegram_channel: string;
   telegram_user: TelegramUserStatus;
   debug: boolean;
 }
@@ -223,7 +222,7 @@ export type ProductPatch = Partial<Omit<ProductIn, "supplier_id">>;
 
 export type BroadcastChannel = "telegram" | "whatsapp";
 export type GroupStatus = "ACTIVE" | "PAUSED" | "BLOCKED";
-export type Sender = "bot" | "userbot";
+export type Sender = "userbot";
 export type BroadcastStatus = "SCHEDULED" | "SENDING" | "COMPLETED" | "FAILED";
 
 export interface BroadcastGroup {

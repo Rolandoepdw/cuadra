@@ -54,14 +54,9 @@ DEBUG = os.environ.get("CUADRA_DEBUG", "1") == "1"
 # Service port (dashboard API + static files + Phase 2 webhooks)
 PORT = int(os.environ.get("CUADRA_PORT", "8321"))
 
-# Telegram. Empty token or enabled=0 => dummy mode (development/tests).
-TELEGRAM_ENABLED = os.environ.get("CUADRA_TELEGRAM_ENABLED", "1") == "1"
-TELEGRAM_TOKEN = os.environ.get("CUADRA_TELEGRAM_TOKEN", "")
-
-# Telegram userbot (Telethon), default identity for broadcast groups and
-# private conversations. The Bot API account remains available as a fallback.
-# Requires api_id/api_hash from https://my.telegram.org and a session created
-# once with scripts/telegram_login.py. Empty => disabled.
+# Telegram userbot (Telethon): the only conversational channel. Requires
+# api_id/api_hash from https://my.telegram.org and a session created once with
+# scripts/telegram_login.py. Empty => disabled.
 TELETHON_API_ID = int(os.environ.get("CUADRA_TELETHON_API_ID", "0") or 0)
 TELETHON_API_HASH = os.environ.get("CUADRA_TELETHON_API_HASH", "")
 TELETHON_PHONE = os.environ.get("CUADRA_TELETHON_PHONE", "")

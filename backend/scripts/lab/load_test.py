@@ -137,7 +137,7 @@ async def run_scenario(supplier_name: str, script: list[tuple[str, bool]], conn)
         type="text",
         body=script[0][0],
         customer_name=f"Cliente {supplier_name}",
-        identity="bot",
+        identity="userbot",
         external_id=f"lt-{supplier_name}-0",
     )
     conversation_id = info["conversation_id"]
@@ -154,7 +154,7 @@ async def run_scenario(supplier_name: str, script: list[tuple[str, bool]], conn)
                 type="text",
                 body=text,
                 customer_name=f"Cliente {supplier_name}",
-                identity="bot",
+                identity="userbot",
                 external_id=f"lt-{supplier_name}-{idx}",
             )
             turn_id = info["turn_id"]

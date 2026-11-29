@@ -332,7 +332,6 @@ function GroupForm({
           <Field label="Publica como">
             <Select value={form.sender} onChange={(e) => set("sender", e.target.value as Sender)}>
               <option value="userbot">Userbot (Telethon)</option>
-              <option value="bot">Bot (Bot API, inactivo)</option>
             </Select>
           </Field>
           <Field label="Máximo por día">
