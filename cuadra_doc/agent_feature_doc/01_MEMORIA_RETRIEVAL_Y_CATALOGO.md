@@ -420,14 +420,15 @@ de nuevo. Si el cliente cambia de zona, se actualiza el perfil.
 ## 5. Presupuesto de contexto
 
 El doc original fijaba 4096 tokens y repartía el prompt en una tabla. El proyecto usa
-`CUADRA_LLM_CTX=8192`; el presupuesto debe **derivarse** de la configuración:
+`CUADRA_LLM_CTX=16384`; el presupuesto debe **derivarse** de la configuración:
 
 ```text
 prompt_budget = LLM_CTX - max_output_tokens - safety_margin
 ```
 
-Ejemplo con `LLM_CTX=8192`, `max_output_tokens=600`, `safety_margin=400`:
-`prompt_budget ≈ 7192`. Con `LLM_CTX=4096`: `prompt_budget ≈ 3096`.
+Ejemplo con `LLM_CTX=16384`, `max_output_tokens=600`, `safety_margin=400`:
+`prompt_budget ≈ 15384`, recortado por `CUADRA_LLM_MAX_PROMPT_TOKENS=12000`.
+Con `LLM_CTX=4096`: `prompt_budget ≈ 3096`.
 
 Orden de prioridad (nunca se recorta lo de arriba):
 

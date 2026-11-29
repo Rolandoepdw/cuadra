@@ -227,10 +227,11 @@ cerró la fuga de `/media`, el ledger de cantidad, el fallback de `FloodWait`, e
 `--reset` con turnos, el PIN del script de arranque y las rutas profundas del
 dashboard. El triage completo está en `17_TRIAGE_AUDITORIA.md`.
 
-**Contexto:** `CUADRA_LLM_CTX=8192` es la ventana dura (VRAM) y
-`CUADRA_LLM_MAX_PROMPT_TOKENS=6000` el presupuesto blando (latencia);
-`CUADRA_HISTORY_WINDOW=30`. No son un techo de 4 GB: un modelo local más grande
-o remoto sube ambos sin tocar el agente.
+**Contexto:** `CUADRA_LLM_CTX=16384` es la ventana dura (VRAM) y
+`CUADRA_LLM_MAX_PROMPT_TOKENS=12000` el presupuesto blando (latencia);
+`CUADRA_HISTORY_WINDOW=50`. No son un techo de 4 GB: un modelo local más grande
+o remoto sube ambos sin tocar el agente. Medido: KV ~256 MiB, ~227 MiB libres,
+prompt frío de ~10.8K en ~7.7 s.
 
 **L3.5 (conocimiento) queda diferido** hasta que exista un corpus curado de
 políticas; sin corpus no se monta RAG.

@@ -220,9 +220,9 @@ Para una base de evaluación reproducible y sin datos reales, usa
 | `CUADRA_TELETHON_API_HASH` | — | Userbot (opcional) |
 | `CUADRA_LLM_BASE_URL` | `http://127.0.0.1:8080/v1` | Endpoint de llama.cpp |
 | `CUADRA_LLM_MODEL` | — | Nombre o ruta de un GGUF instalado; si falta, se usa el primero de `backend/models/` |
-| `CUADRA_LLM_CTX` | `8192` | Ventana dura del modelo (consume VRAM) |
-| `CUADRA_LLM_MAX_PROMPT_TOKENS` | `6000` | Presupuesto blando del prompt dentro de la ventana |
-| `CUADRA_HISTORY_WINDOW` | `30` | Mensajes de historial que entran como máximo |
+| `CUADRA_LLM_CTX` | `16384` | Ventana dura del modelo (consume VRAM) |
+| `CUADRA_LLM_MAX_PROMPT_TOKENS` | `12000` | Presupuesto blando del prompt dentro de la ventana |
+| `CUADRA_HISTORY_WINDOW` | `50` | Mensajes de historial que entran como máximo |
 | `CUADRA_PORT` | `8321` | Puerto del core y del panel |
 | `CUADRA_AGENT_TURN_WATCHDOG_S` | `180` | Watchdog de cuelgue (`0` lo apaga) |
 | `CUADRA_AGENT_GROUNDING_MODE` | `shadow` | `off`, `shadow` u `on` (hoy `on` no bloquea; ver plan L3) |

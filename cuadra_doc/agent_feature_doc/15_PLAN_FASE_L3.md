@@ -1004,9 +1004,9 @@ una muestra real etiquetada.
 | `CUADRA_AGENT_TOOLS_ESCALATIONS_MODE` | `off` | modo por dominio |
 | `CUADRA_AGENT_TOOLS_CACHE_TTL_S` | `0` | definido pero **no aplicado** (solo cache por turno; ver C-07) |
 | `CUADRA_AGENT_GROUNDING_MODE` | `shadow` | `off`/`shadow`/`on`; `on` aún no bloquea (L3.8) |
-| `CUADRA_LLM_CTX` | `8192` | ventana dura del modelo (VRAM) |
-| `CUADRA_LLM_MAX_PROMPT_TOKENS` | `6000` | presupuesto blando del prompt (latencia) |
-| `CUADRA_HISTORY_WINDOW` | `30` | mensajes de historial como máximo |
+| `CUADRA_LLM_CTX` | `16384` | ventana dura del modelo (VRAM) |
+| `CUADRA_LLM_MAX_PROMPT_TOKENS` | `12000` | presupuesto blando del prompt (latencia) |
+| `CUADRA_HISTORY_WINDOW` | `50` | mensajes de historial como máximo |
 
 Las variables de entorno se leen al importar `config`: cambiarlas exige
 reiniciar el core. Mutar el atributo Python en el mismo proceso sí surte efecto
@@ -1095,18 +1095,19 @@ Un corte está terminado cuando:
 5. **Cierre:** carga con el modelo, replay de 20 conversaciones, revisión del
    runbook y aprobación del dueño.
 
-## 20. Capacidad y contexto (2026-11-29)
+## 18.1 Capacidad y contexto (2026-11-29)
 
 El límite de 4 GB de VRAM es del **despliegue actual**, no del producto. La
 decisión de contexto se separa en dos:
 
-- `CUADRA_LLM_CTX` (ventana dura, 8192): consume VRAM por el KV cache. Subirla
-  se mide con `nvidia-smi` y p95.
-- `CUADRA_LLM_MAX_PROMPT_TOKENS` (presupuesto blando, 6000): no consume VRAM;
-  solo decide cuánto de la ventana se llena. Es lo primero que se sube cuando
-  el agente pierde hilo.
+- `CUADRA_LLM_CTX` (ventana dura, **16384**): consume VRAM por el KV cache.
+  Medido en la RTX 3050: KV ~256 MiB, ~227 MiB libres y un prompt frío de
+  ~10.8K tokens en ~7.7 s. Subirla se mide con `nvidia-smi` y p95.
+- `CUADRA_LLM_MAX_PROMPT_TOKENS` (presupuesto blando, **12000**): no consume
+  VRAM; solo decide cuánto de la ventana se llena. Es lo primero que se sube
+  cuando el agente pierde hilo.
 
-`HISTORY_WINDOW=30` usa ese margen (~15 turnos). El agente no debe codificar
+`HISTORY_WINDOW=50` usa ese margen (~25 turnos). El agente no debe codificar
 «4 GB» en prompts, reglas ni tools: un modelo local más grande o uno remoto
 sube ambas variables sin tocar la lógica. La calidad de comprensión del cliente
 tiene prioridad sobre exprimir latencia en la laptop.

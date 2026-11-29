@@ -10,8 +10,8 @@ tags: [fase-1, turnos, idempotencia, guardrails, contexto]
 # 07 — Cierre de la Fase 1
 
 > **Nota (2026-11-29):** las cifras de este cierre son históricas. El debounce
-> actual es 0.8 s / 2.5 s (no 2.5/8) y el contexto es 30 mensajes / 6000 tokens
-> sobre una ventana de 8K. Ver `01_arquitectura.md` §6.1.
+> actual es 0.8 s / 2.5 s (no 2.5/8) y el contexto es 50 mensajes / 12000 tokens
+> sobre una ventana de 16K. Ver `01_arquitectura.md` §6.1.
 
 > Turnos persistentes, idempotencia de extremo a extremo, presupuesto de contexto y
 > guardrails de salida. **Sin tocar la base real ni la operación**: las pruebas corren

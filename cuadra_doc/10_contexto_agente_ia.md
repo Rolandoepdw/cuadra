@@ -13,8 +13,8 @@ tags: [agente-ia, contexto, memoria, ventas, tcp, auditoria, arquitectura]
 > paneles, herramientas L3 y contexto ya cambiaron: la referencia vigente es
 > `01_arquitectura.md` §6.1 y `agent_feature_doc/15_PLAN_FASE_L3.md`. En
 > particular, las cifras de ventana de contexto de este documento (~12
-> mensajes / 2.5K tokens) son históricas; hoy son 30 mensajes y 6000 tokens
-> sobre una ventana de 8K.
+> mensajes / 2.5K tokens) son históricas; hoy son 50 mensajes y 12000 tokens
+> sobre una ventana de 16K.
 
 > **Para la IA revisora:** este documento es un brief técnico, no un manual de usuario.
 > Describe lo que existe hoy, lo que se intentó, las restricciones reales y los puntos
@@ -86,7 +86,7 @@ al TCP por Telegram, espera respuesta, enriquece el producto y retoma al cliente
 | Hardware | laptop Windows con **RTX 3050 Laptop, 4 GB VRAM**, 32 GB RAM |
 | SO | Windows; evitar Docker y WSL2 |
 | Usuarios concurrentes | 2–4 reales; el sistema puede absorber más, pero no es el objetivo |
-| LLM | local, llama.cpp propio; hoy `Bonsai-8B-Q1_0.gguf`, contexto 8K, `-np 1` |
+| LLM | local, llama.cpp propio; en la fecha del brief `Bonsai-8B-Q1_0.gguf`, contexto 8K, `-np 1` |
 | STT | faster-whisper `small` int8 en CPU, 4 hilos |
 | Datos | SQLite WAL, un solo escritor (el proceso core) |
 | Canal | Telegram por polling (aiogram); WhatsApp en Fase 2 |

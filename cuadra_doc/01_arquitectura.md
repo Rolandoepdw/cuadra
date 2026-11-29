@@ -209,9 +209,9 @@ descartan en `channels/telegram.py`.
 | Gestión del server | Cuadra lo arranca/para solo (`ai/llm_server.py`: autostart + stop al cerrar) | Sin apps externas; libera VRAM al salir |
 | Concurrencia | `-np 1` | En la laptop de 4 GB, una inferencia a la vez; dos provocan swap a CPU |
 | Modelo | `CUADRA_LLM_MODEL`; si el nombre no existe se usa el primer `.gguf` de `backend/models/` | En esta laptop: Nemotron 3 Nano 4B Q4 (~2.6 GB). El default histórico `Bonsai-8B-Q1_0.gguf` ya no está instalado. |
-| GPU / contexto | `-ngl 99`, `-c 8192` | Todo el modelo en GPU; ventana de 8K tokens (KV ~128 MiB) |
-| Contexto de prompt | `CUADRA_LLM_MAX_PROMPT_TOKENS=6000` | Presupuesto blando dentro de los 8K; deja 600 de salida y 400 de margen |
-| Historial | `CUADRA_HISTORY_WINDOW=30` | ~15 turnos; el recorte por presupuesto sigue actuando si la charla es más larga |
+| GPU / contexto | `-ngl 99`, `-c 16384` | Todo el modelo en GPU; ventana de 16K tokens (KV ~256 MiB) |
+| Contexto de prompt | `CUADRA_LLM_MAX_PROMPT_TOKENS=12000` | Presupuesto blando dentro de los 16K; deja 600 de salida y 400 de margen |
+| Historial | `CUADRA_HISTORY_WINDOW=50` | ~25 turnos; el recorte por presupuesto sigue actuando si la charla es más larga |
 | Whisper | `small` int8, CPU, 4 hilos (validar con audios reales) | VRAM intacta para el LLM. `large` descartado en CPU. Ver §6.2 |
 
 **Estrategia de respuesta:** el LLM **no redacta libre** para todo. Intención + slots en JSON; la respuesta comercial se arma desde **plantillas con ranuras** (precio, zona, stock, moneda) + retoque del LLM solo cuando hace falta. Rápido, consistente con la voz de marca y menos alucinaciones.
@@ -222,11 +222,13 @@ El backend **arma el prompt, no lo acumula**. Hay dos límites distintos:
 
 | Límite | Variable | Qué controla | Coste |
 |---|---|---|---|
-| Ventana dura | `CUADRA_LLM_CTX` (8192) | Tokens que el servidor reserva para prompt + salida | VRAM (KV cache) |
-| Presupuesto blando | `CUADRA_LLM_MAX_PROMPT_TOKENS` (6000) | Cuánto de esa ventana llena el agente | Latencia de prefill |
+| Ventana dura | `CUADRA_LLM_CTX` (16384) | Tokens que el servidor reserva para prompt + salida | VRAM (KV cache) |
+| Presupuesto blando | `CUADRA_LLM_MAX_PROMPT_TOKENS` (12000) | Cuánto de esa ventana llena el agente | Latencia de prefill |
 | Salida + margen | `LLM_MAX_OUTPUT_TOKENS` (600) + `LLM_CONTEXT_SAFETY_TOKENS` (400) | No cortar la respuesta ni el JSON | — |
 
-El presupuesto efectivo es `min(MAX_PROMPT_TOKENS, CTX - salida - margen)`. Con 8K y 6000 quedan ~1.2K de aire. **Subir el presupuesto blando no consume VRAM**: el KV cache ya está reservado para 8K. Subir la ventana dura sí consume VRAM (~128 MiB por 8K en este modelo), así que se hace midiendo.
+El presupuesto efectivo es `min(MAX_PROMPT_TOKENS, CTX - salida - margen)`. Con 16K y 12000 quedan ~3.4K de aire. **Subir el presupuesto blando no consume VRAM**: el KV cache ya está reservado para 16K. Subir la ventana dura sí consume VRAM (~256 MiB para 16K en este modelo, medido), así que se hace midiendo.
+
+Medición en la laptop (RTX 3050 4 GB, Nemotron 4B Q4): 16K usa ~2.86 GB de VRAM total del servidor y deja ~227 MiB libres; un prompt frío de ~10.8K tokens tarda ~7.7 s de prefill. Las conversaciones normales no llegan a ese tamaño, así que el coste solo aparece en chats largos.
 
 Reparto típico (el total real varía; el presupuesto recorta primero el historial y luego los candidatos):
 
@@ -234,7 +236,7 @@ Reparto típico (el total real varía; el presupuesto recorta primero el histori
 |---|---|---|
 | System prompt + reglas | `03_persona_prompts.md` + reglas de persona | 700–900 |
 | Resumen rodante | Último resumen (cada ~10 mensajes) | 100–200 |
-| Historial reciente | Hasta 30 mensajes (~15 turnos) | variable |
+| Historial reciente | Hasta 50 mensajes (~25 turnos) | variable |
 | Contexto del producto | Precio, moneda, stock, zona TCP, especificaciones, candidatos | 200–500 |
 | Evidencia del turno | Reservado para L3.8 (evidencia tipada antes de redactar) | variable |
 | Mensaje actual + tarea | Último mensaje + instrucción de NLU/respuesta | 50–150 |

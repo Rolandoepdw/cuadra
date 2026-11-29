@@ -94,7 +94,7 @@ O simplemente copia cualquier `.gguf` a `backend\models\`.
 El default histórico del código es `Bonsai-8B-Q1_0.gguf`, pero **ese archivo ya
 no está instalado**. Si el nombre configurado no existe, `llm_server` usa el
 primer `.gguf` de `backend/models/`. En la laptop actual eso es
-`NVIDIA-Nemotron-3-Nano-4B-Q4_K_M.gguf` (~2.64 GB, ~2.6 GB VRAM a 8K).
+`NVIDIA-Nemotron-3-Nano-4B-Q4_K_M.gguf` (~2.64 GB). Medido a 8K: ~2.6 GB de VRAM; a 16K (default actual): ~2.86 GB y ~227 MiB libres.
 Configura `CUADRA_LLM_MODEL` explícitamente para no depender del orden del
 directorio.
 
@@ -135,7 +135,7 @@ detiene para **liberar la VRAM**; además mata huérfanos de sesiones previas po
 ### 4.1 Flags con los que se lanza
 
 ```
--m <modelo.gguf> -c 8192 -ngl 99 -np 1 -rea off --jinja --no-webui
+-m <modelo.gguf> -c 16384 -ngl 99 -np 1 -rea off --jinja --no-webui
 --host 127.0.0.1 --port 8080 [--api-key <clave>]
 ```
 
@@ -236,11 +236,11 @@ backend/data/
 | `CUADRA_LLM_BIN`            | `backend/tools/llamacpp/llama-server.exe` | Binario del server               |
 | `CUADRA_LLM_HOST` / `_PORT` | `127.0.0.1` / `8080`                | Host/puerto del server                 |
 | `CUADRA_LLM_GPU_LAYERS`     | `99`                                | Capas en GPU (`-ngl`)                  |
-| `CUADRA_LLM_CTX`            | `8192`                              | Ventana dura del servidor (`-c`); consume VRAM |
-| `CUADRA_LLM_MAX_PROMPT_TOKENS` | `6000`                           | Presupuesto blando del prompt dentro de la ventana |
+| `CUADRA_LLM_CTX`            | `16384`                             | Ventana dura del servidor (`-c`); consume VRAM |
+| `CUADRA_LLM_MAX_PROMPT_TOKENS` | `12000`                          | Presupuesto blando del prompt dentro de la ventana |
 | `CUADRA_LLM_MAX_OUTPUT_TOKENS` | `600`                            | Tokens reservados para la respuesta |
 | `CUADRA_LLM_CONTEXT_SAFETY_TOKENS` | `400`                         | Margen de seguridad del contexto |
-| `CUADRA_HISTORY_WINDOW`     | `30`                                | Mensajes de historial que entran como máximo |
+| `CUADRA_HISTORY_WINDOW`     | `50`                                | Mensajes de historial que entran como máximo |
 | `CUADRA_SUMMARY_EVERY`      | `10`                                | Mensajes entre resúmenes rodantes |
 | `CUADRA_LLM_EXTRA_ARGS`     | vacío                               | Flags extra de `llama-server`          |
 | `CUADRA_WHISPER_MODEL`      | `small`                             | STT                                    |
@@ -257,9 +257,9 @@ backend/data/
 **Escalado del contexto:** `CUADRA_LLM_CTX` es la ventana dura (VRAM) y
 `CUADRA_LLM_MAX_PROMPT_TOKENS` es el presupuesto blando (latencia). Subir el
 segundo no consume VRAM y es lo primero que se toca cuando el agente pierde
-hilo. Subir el primero sí consume KV cache (~128 MiB por 8K en el Nemotron) y
-se hace midiendo VRAM y p95. Un modelo remoto o local más grande solo cambia
-estas variables; el agente no debe asumir 4 GB.
+hilo. Subir el primero sí consume KV cache (~256 MiB para 16K en el Nemotron,
+medido) y se hace midiendo VRAM y p95. Un modelo remoto o local más grande solo
+cambia estas variables; el agente no debe asumir 4 GB.
 
 ## 9. Verificación final (5 minutos)
 

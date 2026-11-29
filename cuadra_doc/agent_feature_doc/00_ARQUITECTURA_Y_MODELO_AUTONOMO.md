@@ -184,9 +184,9 @@ backend/cuadra/domain/
 | Host | Windows, 32 GB RAM | Igual. |
 | GPU | RTX 3050 Laptop, 4096 MiB | Igual. |
 | Motor | `llama-server.exe` propio, `--jinja`, `-ngl 99`, `-np 1` | Igual. |
-| Contexto | `CUADRA_LLM_CTX=8192` por defecto | Medir 4096 vs 8192; no asumir. |
-| Modelo actual | `Bonsai-8B-Q1_0.gguf` (1.08 GB) | Candidato a reemplazo. |
-| Modelo ya descargado | `NVIDIA-Nemotron-3-Nano-4B-Q4_K_M.gguf` (2.64 GB) | Candidato inmediato. |
+| Contexto | `CUADRA_LLM_CTX=16384` por defecto | Medido: ~256 MiB de KV y ~227 MiB libres. |
+| Modelo actual | `NVIDIA-Nemotron-3-Nano-4B-Q4_K_M.gguf` (2.64 GB) | Default de operación. |
+| Modelo histórico | `Bonsai-8B-Q1_0.gguf` (1.08 GB) | Ya no está instalado. |
 | Modelo propuesto por el doc original | `Qwen2.5-3B-Instruct-Q5_K_M` | **No está descargado**; candidato a bake-off. |
 | STT | faster-whisper `small` int8, CPU, 4 hilos | Igual. |
 | Embeddings | No implementados | FastEmbed CPU, modelo multilingüe vendorizado. |
@@ -201,7 +201,7 @@ basada en medición (doc 05, D8). El bake-off debe comparar, como mínimo:
 Métricas: VRAM real (`ai/llm_memory.py`), TTFT, tokens/s, precisión de intención,
 calidad de redacción, resistencia a inyección y fidelidad al contexto.
 
-> **Nota de contexto:** el doc original asignaba `-c 4096`. El proyecto usa 8192.
+> **Nota de contexto:** el doc original asignaba `-c 4096`. El proyecto usa 16384.
 > Bajar a 4096 reduce VRAM pero también el espacio para historial + producto + tarea.
 > No se cambia hasta medir el modelo elegido.
 

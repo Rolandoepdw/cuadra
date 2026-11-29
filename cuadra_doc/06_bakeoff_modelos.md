@@ -91,7 +91,7 @@ Con LM Studio cerrado, Bonsai-8B entra completo incluso a 16k.
 ## Decisión
 
 - **Modelo de operación:** `NVIDIA-Nemotron-3-Nano-4B-Q4_K_M.gguf` (instalado),
-  con **contexto 8192** por defecto. Bonsai-8B es histórico y ya no está en
+  con **contexto 16384** por defecto. Bonsai-8B es histórico y ya no está en
   `backend/models/`.
 - **Seleccionable en cualquier momento:** Cuadra no fija el modelo en el código;
   se configura con `CUADRA_LLM_MODEL` / `CUADRA_LLM_MODEL_PATH`. El **panel web**
@@ -137,7 +137,7 @@ es comparable con esta batería.
 # desde backend/
 powershell -File scripts\lab\fetch_model.ps1 -List
 # Modelo realmente instalado en esta laptop:
-.\.venv\Scripts\python.exe scripts\lab\bakeoff.py --model models\NVIDIA-Nemotron-3-Nano-4B-Q4_K_M.gguf --ctx 8192
+.\.venv\Scripts\python.exe scripts\lab\bakeoff.py --model models\NVIDIA-Nemotron-3-Nano-4B-Q4_K_M.gguf --ctx 16384
 ```
 
 Detalle crudo de cada corrida en `backend/data/logs/bakeoff_<modelo>.json`.

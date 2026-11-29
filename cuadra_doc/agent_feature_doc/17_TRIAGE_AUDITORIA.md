@@ -226,7 +226,7 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
 | F-05 | ALTA | DOC | README: prefijo `CUADRA_` en las tres variables. |
 | F-06 | ALTA | DOC | 00/01/03/10: delays reales 0 (o decisión de reactivarlos). |
 | F-07 | MEDIA | DUP D-08 | Gap 8 s obsoleto. |
-| F-08 | MEDIA | DOC | Presupuesto de contexto: 30 mensajes / 6000 tokens (ya alineado en código). |
+| F-08 | MEDIA | DOC | Presupuesto de contexto: 50 mensajes / 12000 tokens sobre 16K (ya alineado en código). |
 | F-09 | MEDIA | DOC | `_TABLE_LIMIT=10`. |
 | F-10 | MEDIA | DOC | README: los datos demo requieren `seed_real.json` local. |
 | F-11 | MEDIA | DOC | Planes: Ventas/Hito 8 ya están implementados. |
@@ -351,11 +351,11 @@ sin push salvo pedido explícito.
 
 ## 7. Próximo paso
 
-**Hecho:** P0 mecánico (`e951158`), verdad documental (`fb87f23`) y ajuste de
-contexto (`f93c9fc`: 30 mensajes / 6000 tokens, sin subir VRAM).
+**Hecho:** P0 mecánico (`e951158`), verdad documental (`fb87f23`) y contexto
+medido: 16K de ventana / 12000 de prompt / 50 mensajes. El KV de 16K usa
+~256 MiB, deja ~227 MiB libres y un prompt frío de ~10.8K tarda ~7.7 s; no hizo
+falta bajar a 12K.
 
 **Siguiente:** P1 de medición (H-01, H-02, H-04, H-08) para que el «100 %» y
 las latencias vuelvan a significar algo. Después, D-02 con diseño y L3.8
-mínimo. El cambio de `LLM_CTX` a 12K es un experimento aparte: hay ~264 MiB
-libres y el KV de 8K usa ~128 MiB; se mide con `nvidia-smi` y p95 antes de
-subirlo por defecto.
+mínimo.
