@@ -53,13 +53,14 @@ def _should_trace(level: str, ok: bool, sample_rate: float) -> bool:
 
 
 def _mask_pii(value: Any) -> Any:
-    """Recursively mask phone numbers and long address-like strings."""
+    """Recursively mask phones, emails and addresses; truncate long strings."""
     if value is None:
         return None
     if isinstance(value, str):
-        if len(value) > 200:
-            return value[:200] + f"...[+{len(value) - 200} more chars]"
-        return value
+        masked = redact.text(value)
+        if len(masked) > 200:
+            return masked[:200] + f"...[+{len(masked) - 200} more chars]"
+        return masked
     if isinstance(value, dict):
         return {k: _mask_pii(v) for k, v in value.items()}
     if isinstance(value, list):
@@ -352,6 +353,10 @@ def _persist_trace(
     try:
         conn = db.connect()
         try:
+            mask = getattr(config, "CUADRA_TRACE_MASK_PII", True)
+            safe_input = _mask_pii(input_data) if mask else input_data
+            safe_output = _mask_pii(output_data) if mask else output_data
+            safe_error = _mask_pii(error) if mask and error is not None else error
             conn.execute(
                 """INSERT INTO traces
                    (timestamp, method, input_json, output_json, ok, error,
@@ -360,10 +365,10 @@ def _persist_trace(
                 (
                     _now_iso(),
                     method,
-                    json.dumps(input_data, ensure_ascii=False) if input_data is not None else None,
-                    json.dumps(output_data, ensure_ascii=False) if output_data is not None else None,
+                    json.dumps(safe_input, ensure_ascii=False) if safe_input is not None else None,
+                    json.dumps(safe_output, ensure_ascii=False) if safe_output is not None else None,
                     1 if ok else 0,
-                    error,
+                    safe_error,
                     error_type,
                     duration_ms,
                     conversation_id,

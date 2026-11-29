@@ -2839,6 +2839,53 @@ class PruebaCincoTests(Phase1TestCase):
             config.LLM_CTX,
         )
 
+    def test_the_composer_receives_the_turn_evidence(self):
+        compose = AsyncMock(return_value="Te ayudo con eso.")
+        with patch("cuadra.ai.llm.compose", new=compose):
+            self._turn(
+                "¿qué me recomiendas?",
+                llm.Intent(intencion="otro", confianza=0.9),
+            )
+        messages = compose.call_args.args[0]
+        self.assertIn("EVIDENCIA DE ESTE TURNO", messages[0]["content"])
+
+    def test_grounding_on_retries_with_the_correction(self):
+        compose = AsyncMock(
+            side_effect=[
+                "No hay laptops disponibles.",
+                "Claro, te ayudo a elegir un producto.",
+            ]
+        )
+        with patch.object(config, "AGENT_GROUNDING_MODE", "on"), patch(
+            "cuadra.ai.llm.compose", new=compose
+        ):
+            self._turn(
+                "¿qué me recomiendas?",
+                llm.Intent(intencion="otro", confianza=0.9),
+            )
+        body = self._outbound()[-1]
+        self.assertIn("Claro", body)
+        self.assertNotIn("No hay laptops", body)
+        types = {
+            row["type"]
+            for row in self._rows(
+                "SELECT type FROM events WHERE type IN "
+                "('grounding_violation', 'grounding_retry')"
+            )
+        }
+        self.assertIn("grounding_retry", types)
+
+    def test_facts_are_captured_once_per_turn(self):
+        with patch(
+            "cuadra.ai.orchestrator.memory.capture_facts",
+            wraps=memory.capture_facts,
+        ) as capture:
+            self._turn(
+                "me llamo Ana, vivo en Playa",
+                llm.Intent(intencion="otro", confianza=0.9),
+            )
+        self.assertEqual(capture.call_count, 1)
+
     def test_open_details_come_from_the_description_without_the_composer(self):
         compose = AsyncMock(return_value="inventado")
         with patch("cuadra.ai.llm.compose", new=compose):

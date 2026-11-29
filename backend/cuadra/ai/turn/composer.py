@@ -24,8 +24,11 @@ def _build_base_messages(
     product: dict | None = None,
     candidates: list[dict] | None = None,
     turn_text: str = "",
+    evidence: list[dict] | None = None,
 ) -> tuple[list[dict], str]:
-    return ContextBuilder(conn, conversation, context=context).build_with_turn(
+    return ContextBuilder(
+        conn, conversation, context=context, evidence=evidence
+    ).build_with_turn(
         history,
         product=product,
         candidates=candidates,
@@ -59,6 +62,7 @@ async def _compose_open(
     extra: str = "",
     candidates: list[dict] | None = None,
     guard_context: dict | None = None,
+    evidence: list[dict] | None = None,
     fallback: Callable[[], tuple[str, str]] | None = None,
 ) -> tuple[str, str]:
     """Compose a free-form reply for an open question (F10, prueba #2).
@@ -77,6 +81,7 @@ async def _compose_open(
         product=product,
         candidates=candidates,
         turn_text=text,
+        evidence=evidence,
     )
     guard_context = guard_context or _guard_context(product, candidates, context)
 

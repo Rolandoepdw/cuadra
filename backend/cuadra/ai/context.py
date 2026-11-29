@@ -41,6 +41,7 @@ class ContextBuilder:
         *,
         context: dict | None = None,
         budget: int | None = None,
+        evidence: list[dict] | None = None,
     ):
         self.conn = conn
         self.conversation = conversation
@@ -50,6 +51,7 @@ class ContextBuilder:
             else context
         )
         self.budget = budget or prompt_budget()
+        self.evidence = evidence or []
 
     # ---------------------------------------------------------------- system
 
@@ -96,6 +98,15 @@ class ContextBuilder:
             state.append(f"Producto en juego (id {turn_product_id}).")
         if state:
             parts.append("ESTADO DE LA CONVERSACIÓN:\n" + "\n".join(state))
+
+        if self.evidence:
+            # C-03: the composer sees the same reads the turn already made. It
+            # may phrase them, but must not add facts that are not here.
+            parts.append(
+                "EVIDENCIA DE ESTE TURNO (solo puedes afirmar esto; si un dato "
+                "no está aquí, no lo inventes: pregunta o escala):\n"
+                + json.dumps(self.evidence, ensure_ascii=False, default=str)
+            )
 
         if product is not None:
             parts.append(

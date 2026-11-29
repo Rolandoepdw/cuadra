@@ -5,7 +5,8 @@ import logging
 import time
 
 from cuadra import config
-from cuadra.ai import grounding, llm, memory, offers, prompts, tracing
+from cuadra.ai import grounding, guardrails, llm, memory, offers, prompts, tracing
+from cuadra.ai.turn.composer import _compose_open
 from cuadra.ai.context import build_nlu_messages
 from cuadra.ai.tools import base as tools_base
 from cuadra.ai.tools import catalog as catalog_tools
@@ -27,6 +28,7 @@ from cuadra.ai.turn.constants import (
     LOW_CONFIDENCE,
     _DELIVERY_COVERAGE,
     _LOGISTICS_QUESTION,
+    _POST_SALE_HINTS,
     _SALE_STAGES,
     _TABLE_LIMIT,
 )
@@ -580,15 +582,9 @@ async def run_turn(conn, conversation, turn: dict) -> dict:
         focus_product=current_product,
         focus_source=current_source,
     )
-    # Deterministic facts are written before the prompt is built so a zone,
-    # budget or name mentioned now survives even if the summary is not due yet.
-    memory.capture_facts(
-        conn,
-        conversation,
-        text,
-        product=current_product,
-        source_message_id=last_message_id,
-    )
+    # Deterministic facts are written after the product/reference is resolved
+    # (C-13): one capture per turn, with the final product, so a discarded
+    # product never stays pinned in the facts.
     # NLU ligero: prompt mínimo (~600 tokens) para clasificar intención.
     nlu_messages = build_nlu_messages(history, text)
 
@@ -759,13 +755,6 @@ async def run_turn(conn, conversation, turn: dict) -> dict:
         if intent.intencion == "otro":
             intent.intencion = "consulta_precio"
             intent.confianza = max(intent.confianza, 0.9)
-    memory.capture_facts(
-        conn,
-        conversation,
-        text,
-        product=product,
-        source_message_id=last_message_id,
-    )
 
     # Trace: producto resuelto
     tracing.trace_call(
@@ -810,13 +799,45 @@ async def run_turn(conn, conversation, turn: dict) -> dict:
                 product_source = "reference"
                 frame.focus_product = product
                 frame.focus_source = product_source
-                memory.capture_facts(
-                    conn,
-                    conversation,
-                    text,
-                    product=product,
-                    source_message_id=last_message_id,
-                )
+    # C-13: one fact capture, after the reference/product is final.
+    memory.capture_facts(
+        conn,
+        conversation,
+        text,
+        product=product,
+        source_message_id=last_message_id,
+        clear_product=product is None,
+    )
+    # C-03: assemble the evidence before deciding/composing. The final listing
+    # and a sale created during this turn are added after `_decide`; the
+    # composer already sees the product, stock, sale, facts and escalations.
+    # A sale status is only injected when the message is about the order;
+    # otherwise "me llamo…" would drag V-000001 into an unrelated reply.
+    listing_before = context.get("last_listing")
+    order_turn = bool(
+        _POST_SALE_HINTS.search(text or "")
+        or _LOGISTICS_QUESTION.search(text or "")
+    )
+    frame.evidence = _catalog_evidence(
+        conn,
+        catalog_read=catalog_read,
+        listing_before=listing_before,
+        listing_after=None,
+        product=product,
+    ) + (
+        _sales_evidence(
+            conn,
+            context=context,
+            text=text,
+            product=product,
+            stage=previous_stage,
+            sale=frame.active_sale,
+        )
+        if order_turn
+        else []
+    ) + _memory_evidence(conn, conversation) + _escalation_evidence(
+        conn, conversation, product
+    )
     tracing.trace_call(
         "orchestrator.resolve",
         {"text": text, "stage": previous_stage},
@@ -845,7 +866,6 @@ async def run_turn(conn, conversation, turn: dict) -> dict:
     )
 
     decide_started = time.perf_counter()
-    listing_before = context.get("last_listing")
     sale = None
     sale_qty = None
     clear_product = False
@@ -950,6 +970,7 @@ async def run_turn(conn, conversation, turn: dict) -> dict:
             product_source=product_source,
             category_request=category_request,
             reference=reference,
+            evidence=frame.evidence,
         )
         stage = _stage_for(context, intent, product, escalate)
         # Prueba #8: tras una venta entregada, un listado de catálogo abre una
@@ -1040,8 +1061,10 @@ async def run_turn(conn, conversation, turn: dict) -> dict:
         turn_id=turn.get("id"),
     )
 
-    # Grounding in `shadow`: record violations, never rewrite the reply in L3.0.
-    if str(getattr(config, "AGENT_GROUNDING_MODE", "off")).lower() in ("shadow", "on"):
+    # Grounding: `shadow` records; `on` retries once with the evidence block
+    # and falls back to the deterministic reply if the model insists.
+    grounding_mode = str(getattr(config, "AGENT_GROUNDING_MODE", "off")).lower()
+    if grounding_mode in ("shadow", "on"):
         guard_context = _guard_context(
             product,
             context.get("candidates") or [],
@@ -1059,13 +1082,72 @@ async def run_turn(conn, conversation, turn: dict) -> dict:
                     entity="conversations",
                     entity_id=conversation["id"],
                     details={
-                        "mode": config.AGENT_GROUNDING_MODE,
+                        "mode": grounding_mode,
                         "stage": stage,
                         **report.as_dict(),
                     },
                 )
             except Exception:  # noqa: BLE001 - telemetry must not block the reply
                 log.exception("could not log the grounding report")
+
+            if grounding_mode == "on":
+                retried = False
+                if generator == "llm":
+                    try:
+                        retry_reply, retry_generator = await _compose_open(
+                            conn,
+                            conversation,
+                            history,
+                            context,
+                            product,
+                            text,
+                            extra=prompts.GROUNDING_CORRECTION,
+                            candidates=context.get("candidates") or [],
+                            guard_context=guard_context,
+                            evidence=frame.evidence,
+                            fallback=lambda: (
+                                guardrails.fallback_reply(guard_context),
+                                "fallback",
+                            ),
+                        )
+                        retry_report = grounding.validate_claims(
+                            retry_reply, frame, guard_context
+                        )
+                        if retry_report.ok:
+                            reply = retry_reply
+                            generator = retry_generator
+                            report = retry_report
+                            retried = True
+                            events.log(
+                                conn,
+                                "system",
+                                "grounding_retry",
+                                entity="conversations",
+                                entity_id=conversation["id"],
+                                details={
+                                    "stage": stage,
+                                    "generator": generator,
+                                },
+                            )
+                    except Exception:  # noqa: BLE001 - fallback below
+                        log.exception("grounding retry failed; using fallback")
+                if not retried:
+                    reply = guardrails.fallback_reply(guard_context)
+                    generator = "fallback"
+                    try:
+                        events.log(
+                            conn,
+                            "system",
+                            "grounding_blocked",
+                            entity="conversations",
+                            entity_id=conversation["id"],
+                            details={
+                                "stage": stage,
+                                **report.as_dict(),
+                            },
+                        )
+                    except Exception:  # noqa: BLE001
+                        log.exception("could not log the blocked grounding report")
 
     supplier_id = product["supplier_id"] if (escalate and product) else None
 

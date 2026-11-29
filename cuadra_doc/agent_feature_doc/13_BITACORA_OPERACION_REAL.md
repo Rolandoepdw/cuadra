@@ -1592,11 +1592,13 @@ commits. Resumen de lo ejecutado:
 | Dashboard | `715baa1` | migraciones resumidas y contexto sin desbordes |
 | L3.7.1 | `aea8198` | posventa selectivo, memoria, escalación, dirección y resumen |
 | P0 auditoría | `e951158` | `/media`, ledger, FloodWait, `--reset`, PIN y deep links |
+| P1 medición | `e308f88` | `must_not_call`, ISO, NLU ligero 61/61 y fugas en todos los casos |
+| Canal único | `55638eb` | Bot API/`aiogram` fuera; migración `025` a userbot + operador |
+| L3.8a | `feat/l3-8-grounding` | evidencia antes de componer, `on` que bloquea, negaciones, PII y listado |
 
-**Verificación:** 643 tests OK; `check_all.ps1 -SkipBuild` verde; dashboard
+**Verificación:** 653 tests OK; `check_all.ps1` verde; dashboard
 recompilado con `base: "/"`.
 
-**Pendiente:** L3.5 (conocimiento) diferido; L3.8 mínimo (evidencia en el
-prompt, `on` que bloquea, negaciones ligadas y PII en trazas); prueba de carga,
-replay de 20 conversaciones y revisión del runbook. El triage de la auditoría
-está en `17_TRIAGE_AUDITORIA.md`.
+**Pendiente:** L3.5 (conocimiento) diferido; L3.8b (contrato de tools, timeout
+real y tasas); prueba de carga, replay de 20 conversaciones y revisión del
+runbook. El triage de la auditoría está en `17_TRIAGE_AUDITORIA.md`.

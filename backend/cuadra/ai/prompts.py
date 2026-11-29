@@ -143,6 +143,14 @@ Tu respuesta anterior violó las reglas. Corrígela:
 - Máximo 3 párrafos cortos, sin JSON ni bloques de código.
 Responde solo con el texto final."""
 
+GROUNDING_CORRECTION = """\
+Tu respuesta anterior afirmó algo que la EVIDENCIA DE ESTE TURNO no sostiene.
+Corrígela usando solo los datos de esa evidencia:
+- No inventes stock, precios, zonas, fechas, estado de pedido ni especificaciones.
+- Si un dato no está en la evidencia, dilo y ofrece verificarlo; no lo afirmes.
+- No repitas la afirmación anterior si no puedes respaldarla.
+Responde solo con el texto final."""
+
 SUMMARY_INSTRUCTION = """\
 Resume en 2 o 3 líneas la conversación anterior. Conserva: intención del cliente,
 producto en juego, datos ya confirmados (precio, zona, stock) y compromisos abiertos
@@ -184,7 +192,7 @@ TEMPLATES = {
     # F7 (prueba #2): un saludo suelto merece un saludo, no la plantilla de
     # producto. Se responde con esta ruta antes del NLU.
     "greeting": (
-        "¡Buenas! Soy el asistente de Cuadra. Dime qué producto te interesa y te "
+        "¡Buenas! Soy de Cuadra. Dime qué producto te interesa y te "
         "paso precio y disponibilidad al momento."
     ),
     # F3 (prueba #2): "¿qué laptops tienes?" se responde con la lista corta.
@@ -416,10 +424,10 @@ TEMPLATES = {
 
 TEMPLATE_VARIANTS = {
     "greeting": [
-        "¡Buenas! Soy el asistente de Cuadra. Dime qué producto te interesa y te "
+        "¡Buenas! Soy de Cuadra. Dime qué producto te interesa y te "
         "paso precio y disponibilidad al momento.",
-        "¡Hola! Bienvenido a Cuadra. ¿Qué estás buscando? Te digo precio y "
-        "disponibilidad ahora mismo.",
+        "¡Hola! Qué bueno tenerte por Cuadra. ¿Qué estás buscando? Te digo "
+        "precio y disponibilidad ahora mismo.",
         "¡Buenas! Cuéntame qué producto necesitas y te ayudo con precio, stock y "
         "entrega.",
     ],

@@ -98,7 +98,7 @@ capacidad y un validador de afirmaciones.
 La tabla siguiente es el **diagnóstico previo a L3.0** (histórico). El estado
 actual: `ai/pipeline.py` es una fachada de 116 líneas, `_decide` vive en
 `ai/turn/policy.py`, el orquestador en `ai/orchestrator.py`, y la suite tiene
-643 tests.
+653 tests.
 
 | Hecho del código (pre-L3.0) | Consecuencia |
 |---|---|
@@ -483,16 +483,15 @@ Comportamiento:
 
 1. `agent.grounding.mode=shadow`: se registra la violación, no se cambia la
    respuesta. Sirve para medir antes de encender.
-2. `agent.grounding.mode=on`: **diseño objetivo**. Hoy se comporta como
-   `shadow` (registra y devuelve la misma respuesta); el reintento con
-   corrección y la plantilla determinista llegan en L3.8.
+2. `agent.grounding.mode=on`: **implementado en L3.8a**. Se reintenta una vez
+   con corrección; si insiste, se usa la plantilla determinista y se registra
+   `grounding_blocked`.
 3. Nunca se inventa una negación para «quedar bien».
 
 ### 8.3 Evidencia en el prompt
 
-**Diseño objetivo (L3.8).** Hoy el compositor **no** recibe este bloque: la
-evidencia se calcula después de redactar. Cuando se cablee, el compositor
-recibirá:
+**Implementado en L3.8a.** El compositor recibe la evidencia del turno antes de
+redactar:
 
 ```
 EVIDENCIA DE ESTE TURNO (solo puedes afirmar esto):
@@ -514,7 +513,7 @@ guardrails actuales siguen corriendo; el grounding se suma, no los reemplaza.
 - 12 casos de redacción (`tests/golden/compose.jsonl`).
 - 3 productos de apoyo (`tests/golden/products.json`; son 35 líneas de JSON).
 - Golden de tools (6), grounding (15) y referencias (8).
-- Suite completa: **643 tests OK**; `check_all.ps1 -SkipBuild` verde.
+- Suite completa: **653 tests OK**; `check_all.ps1 -SkipBuild` verde.
 
 ### 9.2 Lo que falta medir
 

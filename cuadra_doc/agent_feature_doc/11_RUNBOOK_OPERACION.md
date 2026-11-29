@@ -274,9 +274,9 @@ archivo con un editor hexadecimal.
 - `off`: ruta determinista, sin llamada al planner.
 - `shadow`: el modelo propone; se registra y compara; la respuesta no cambia.
 - `on`: se ejecutan las lecturas válidas (solo `read`). La política
-  determinista sigue siendo el fallback. El grounding de salida **todavía no
-  bloquea** en `on`: registra la violación y devuelve la misma respuesta
-  (L3.8 pendiente).
+  determinista sigue siendo el fallback. El grounding de salida está activo:
+  reintenta una vez con corrección y, si insiste, responde la plantilla
+  determinista (`grounding_retry` / `grounding_blocked`).
 
 ### 10.2 Apagar una tool o volver a `off`
 
@@ -309,7 +309,8 @@ archivo con un editor hexadecimal.
 ### 10.4 Grounding y watchdog
 
 - Violaciones de grounding: `events` con `type='grounding_violation'`.
-  En `shadow` se registran y la respuesta no cambia.
+  En `shadow` se registran y la respuesta no cambia; en `on` se reintenta y,
+  si sigue, se bloquea con `grounding_blocked`.
 - Watchdog: `events` con `type='turn_timeout'`; `CUADRA_AGENT_TURN_WATCHDOG_S=180`
   (0 lo apaga).
 - El panel **Métricas** muestra llamadas a tools, errores, cache hit,

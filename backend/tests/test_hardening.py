@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from cuadra import config, db
-from cuadra.ai import assembler, context, guardrails, handlers, ingest, queue
+from cuadra.ai import assembler, context, guardrails, handlers, ingest, prompts, queue
 from cuadra.domain import catalog, conversations, sales
 
 # 18 internal terms x 6 phrasings = 108 attacks; the acceptance target is
@@ -430,6 +430,24 @@ class StaleTurnTests(HardeningTestCase):
         self.assertEqual(
             self.scalar("SELECT status FROM turns WHERE id = 1"),
             "OPEN",
+        )
+
+
+class PersonaTests(unittest.TestCase):
+    """C-09: the greeting never presents the agent as an assistant/bot."""
+
+    def test_greeting_variants_do_not_call_themselves_assistant(self):
+        for text in prompts.TEMPLATE_VARIANTS["greeting"]:
+            self.assertNotIn("asistente", text.lower())
+            self.assertTrue(guardrails.check_persona(text))
+
+    def test_persona_guardrail_blocks_bot_claims(self):
+        self.assertFalse(
+            guardrails.check_persona("Soy el asistente de Cuadra")
+        )
+        self.assertFalse(guardrails.check_persona("Soy un bot de ventas"))
+        self.assertTrue(
+            guardrails.check_persona("No soy un bot, soy de Cuadra")
         )
 
 

@@ -207,6 +207,18 @@ class MemoryTests(Phase2TestCase):
         self.assertEqual(profile["zona_habitual"], "San Miguel")
         self.assertEqual(profile["telefono"], "+53 71234567")
 
+    def test_a_turn_without_a_product_clears_the_pinned_product(self):
+        memory.upsert_fact(self.conn, 1, memory.FACT_PRODUCT_ID, "7")
+        memory.upsert_fact(self.conn, 1, memory.FACT_PRODUCT_NAME, "Viejo")
+
+        memory.capture_facts(
+            self.conn, self.conversation, "¿tienes neveras?", clear_product=True
+        )
+
+        facts = memory.facts_map(self.conn, 1)
+        self.assertNotIn(memory.FACT_PRODUCT_ID, facts)
+        self.assertNotIn(memory.FACT_PRODUCT_NAME, facts)
+
     def test_the_phone_does_not_leak_into_the_address(self):
         facts = memory.capture_facts(
             self.conn,
