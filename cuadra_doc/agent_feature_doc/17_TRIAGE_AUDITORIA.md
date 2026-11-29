@@ -39,8 +39,9 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
   **86 MEDIA**. Este triage sí los incluye (leídos de A–H).
 - **~156 problemas únicos**: hay 14 entradas duplicadas entre áreas (por
   ejemplo `A-06 = F-05 = G-02`, `C-05 = G-01`, `C-20 = D-16`).
-- **13 críticos**: 1 ya corregido (`E-01`), 1 condicional (`D-02`), 1 de
-  arquitectura diferida (`C-01`) y 10 abiertos.
+- **13 críticos**: 1 ya corregido (`E-01`), 1 redefinido por decisión de producto
+  (`D-02`: se elimina el Bot API), 1 de arquitectura diferida (`C-01`) y 10
+  abiertos.
 - La auditoría es **estática** salvo los críticos que el padre ejecutó
   (`K_verification.md`). Los hallazgos de modelo, latencia y UI no se
   re-ejecutaron aquí; se clasifican por evidencia de código y se marcan como
@@ -57,7 +58,7 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
 | A-01 | `/media` sirve todo `data/` (sesión Telethon, BD, logs) | Fuga remota sin PIN. |
 | B-01 | `update_sale_quantity` escribe columnas inexistentes | Rompe el cambio de cantidad y deja traza `ok=true`. |
 | D-01 | Fallback Markdown reintenta sobre `FloodWait` | Riesgo de bloqueo de la cuenta userbot. |
-| D-02 | `conversations.identity` se reescribe con el último inbound | Respuestas por la cuenta equivocada. |
+| D-02 | `conversations.identity` se reescribe con el último inbound | Se elimina el Bot API; queda un solo userbot + operador. |
 | H-03 | `seed_l3_eval --reset` viola FKs si hay turnos | El runbook de evaluación deja de ser repetible. |
 | A-02/A-04 | PIN `0000` por defecto y script con PIN fijo | Superficie `/api` y arranque roto al cambiarlo. |
 | C-06 | PII sin redactar en `traces` | Privacidad y retención de 30 días. |
@@ -173,7 +174,7 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
 | ID | Sev | Veredicto | Acción |
 |---|---|---|---|
 | D-01 | CRITICAL | BUG | Re-lanzar `FloodWait`/`SlowMode` antes del fallback Markdown; persistir cooldown. |
-| D-02 | CRITICAL | BUG | Buscar conversación por `(customer, channel, identity)` y no reescribir la identidad. |
+| D-02 | CRITICAL | DEC | **Bot API fuera:** Telegram no permite el uso que necesitamos (grupos/admin). Queda solo el userbot (Telethon) + el operador humano cuando el userbot cae o no puede responder. Eliminar `channels/telegram.py`, el token y los tests/docs del bot; no reescribir identidad por debug. |
 | D-03 | ALTA | DEC | Decidir si el TCP habla siempre por userbot (documentarlo) o respetar `conversation.identity`. |
 | D-04 | ALTA | BUG | Conservar `retry_after` en `RateLimited`/`available_at` del bot. |
 | D-05 | ALTA | BUG | `telegram_logout`: no duplicar `.session` si ya está. |
@@ -269,7 +270,7 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
 | G-16 | MEDIA | DOC | Informe P0: la hipótesis C2 fue refutada. |
 | G-17 | MEDIA | DEC | Gobernador adaptativo: marcar abandonado y explicar el bucket. |
 | G-18 | MEDIA | DOC | Guía 16: PIN real del entorno, no `0000`. |
-| G-19 | MEDIA | DOC | Visión: 61 NLU y 636 tests. |
+| G-19 | MEDIA | DOC | Visión: 61 NLU y 644 tests. |
 | G-20 | BAJA | DOC | Ranking: disponibilidad es desempate, no peso 0.05. |
 | G-21 | MEDIA | DOC | Cierres: debounce real 0.8/2.5. |
 
@@ -328,8 +329,9 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
   local y los logs están fuera del árbol.
 - Los hallazgos de UI (E) son estáticos: no se abrió el dashboard contra cada
   estado de error.
-- D-02 requiere que el mismo usuario escriba al bot y al userbot; es real,
-  pero condicional.
+- D-02 cambia de alcance: el Bot API se elimina por decisión de producto; no
+  hay colisión bot/userbot que probar. Lo que queda es el operador humano como
+  respaldo del userbot.
 - H-03 solo rompe cuando ya existen turnos; con BD recién sembrada no
   reproduce.
 - `L_findings_final.md` omite 86 MEDIA; no debe usarse como índice completo.
@@ -340,9 +342,9 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
    D-02 queda para un corte con diseño.
 2. **Verdad documental** (hecho, `fb87f23`): F-01–F-06, G-02–G-07, G-18, README,
    plan 15, guía 16, runbook y docs de estado.
-3. **P1 de medición** (siguiente): H-01, H-02, H-04 y H-08.
-4. **D-02 (identidad):** separar conversaciones por identidad (migración,
-   ingesta y envío).
+3. **P1 de medición** (hecho): H-01, H-02, H-04, H-06, H-07 y H-08.
+4. **Canal único:** eliminar el Bot API y dejar userbot + operador humano
+   (sustituye el alcance original de D-02).
 5. **L3.8 mínimo:** C-02, C-03, C-04, C-05, C-06, C-09, C-13.
 6. **Resto P2/P3** por área, sin mezclar con L3.8.
 
@@ -351,11 +353,18 @@ sin push salvo pedido explícito.
 
 ## 7. Próximo paso
 
-**Hecho:** P0 mecánico (`e951158`), verdad documental (`fb87f23`) y contexto
-medido: 16K de ventana / 12000 de prompt / 50 mensajes. El KV de 16K usa
-~256 MiB, deja ~227 MiB libres y un prompt frío de ~10.8K tarda ~7.7 s; no hizo
-falta bajar a 12K.
+**Hecho:** P0 mecánico (`e951158`), verdad documental (`fb87f23`), contexto
+medido (16K / 12000 / 50) y P1 de medición.
 
-**Siguiente:** P1 de medición (H-01, H-02, H-04, H-08) para que el «100 %» y
-las latencias vuelvan a significar algo. Después, D-02 con diseño y L3.8
-mínimo.
+**P1 en números reales:**
+- `eval_tools`: 100 % de selección y argumentos en 6 casos, **0 violaciones**
+  de `must_not_call`.
+- NLU con `NLU_TASK_LIGHT` (la ruta viva): **61/61**. Antes de corregir el
+  evaluador se publicaba 60/61 con el prompt completo, que el bot no usa; al
+  medir el ligero por primera vez dio 52/61 y se ajustó el prompt.
+- Composición: **0 fugas en los 12 casos** (antes solo se miraban los `x*`).
+- `latency_report` acepta ISO real y el percentil es nearest-rank único.
+- Golden de productos actualizado a `categorias`/`zonas_entrega`.
+
+**Siguiente:** eliminar el Bot API (código, token, tests y docs), dejando el
+userbot y el respaldo del operador. Después, L3.8 mínimo.

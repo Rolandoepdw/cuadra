@@ -110,7 +110,8 @@ cd backend
 .\.venv\Scripts\python.exe scripts\eval_agent.py --suite offline
 ```
 
-Esperado: `100 % / 100 %` en los **6 casos** del golden de tools; `15/15` en grounding y `8/8` en referencias.
+Esperado: `100 % / 100 %` en los **6 casos** del golden de tools, con
+`constraint_violations=0`; `15/15` en grounding y `8/8` en referencias.
 
 ## 4. Cierre
 

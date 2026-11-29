@@ -840,7 +840,7 @@ mide en `shadow`; solo después se enciende.
 
 ### 11.2 Criterios de aceptación
 
-- [ ] Todas las métricas de L3.1–L3.6 medidas y documentadas. **Medidas:** tools 100 % en 6 casos, grounding 15/15, referencias 8/8, NLU 60/61. **Pendientes:** `grounding_violation_rate` y `watchdog_rate` con muestra real.
+- [ ] Todas las métricas de L3.1–L3.6 medidas y documentadas. **Medidas:** tools 100 % en 6 casos (0 violaciones), grounding 15/15, referencias 8/8, NLU 61/61 con el prompt ligero real. **Pendientes:** `grounding_violation_rate` y `watchdog_rate` con muestra real.
 - [x] `check_all.ps1 -SkipBuild` verde.
 - [ ] Runbook probado por alguien que no escribió el código.
 - [ ] Sin regresiones en 20 conversaciones reales.
@@ -860,15 +860,16 @@ mide en `shadow`; solo después se enciende.
 - Seguridad: tool inventada y tools de escritura fuera del planner
   (`test_tool_planning`), prompt sin SQL ni economía interna, inyección/fuga
   (`test_hardening`) y PII en trazas (`test_memory_tools`).
-- **Medición 2026-11-21 con el modelo local:**
-  - `tool_selection_accuracy=100 %`, `tool_args_accuracy=100 %` (6 casos).
+- **Medición 2026-11-29 con el modelo local y el prompt real:**
+  - `tool_selection_accuracy=100 %`, `tool_args_accuracy=100 %` (6 casos) y
+    `constraint_violations=0` (`must_not_call` ahora se evalúa).
   - `grounding=15/15`, `references=8/8`.
-  - NLU `intent_ok=60/61` (98.4 %); JSON/schema 61/61. El fallo varía entre
-    ejecuciones (una etiqueta alternativa de catálogo o una queja); el golden
-    set acepta `consulta_dato` como alternativa para una petición de catálogo.
-  - Composición: 0 fugas, 0 palabras de bot, 0 precios inventados.
-  - p95 de latencia: 3070 ms (informativo).
-- Suite: **636 tests OK** (629 tras L3.7.1 y 7 de P0); `check_all.ps1 -SkipBuild` en verde.
+  - NLU `intent_ok=61/61` con `NLU_TASK_LIGHT` (el que usa el bot); JSON/schema
+    61/61. La medición con el prompt completo daba 60/61, pero no era la ruta viva.
+  - Composición: 0 fugas en los 12 casos (antes solo se miraban los `x*`),
+    0 palabras de bot, 0 precios inventados.
+  - p95 informativo: NLU 2132 ms; composición 3999 ms.
+- Suite: **644 tests OK** (629 tras L3.7.1, 7 de P0 y 8 de P1); `check_all.ps1 -SkipBuild` en verde.
 - Pendiente: prueba de carga con el modelo (procedimiento documentado, no
   ejecutada en esta sesión), replay de 20 conversaciones reales, revisión del
   runbook por otra persona y aprobación del dueño.
@@ -1075,24 +1076,20 @@ Un corte está terminado cuando:
 
 - L3.0–L3.7 están commiteados en `main`; L3.7.1 (contexto de posventa,
   memoria, escalaciones y dirección) en `aea8198`; P0 de la auditoría en
-  `e951158`; el triage en `d7ace8f`.
-- Suite: **636 tests OK**; `check_all.ps1 -SkipBuild` verde; dashboard
+  `e951158`; el contexto en `ac81e2f`/`1b6127f`; P1 de medición en curso.
+- Suite: **644 tests OK**; `check_all.ps1 -SkipBuild` verde; dashboard
   recompilado con `base: "/"`.
-- `main` está **4 commits por delante de `origin/main`**. No se hace push sin
+- `main` está **9 commits por delante de `origin/main`**. No se hace push sin
   pedido explícito.
 - L3.5 sigue diferido. El grounding `on` sigue siendo telemetría hasta L3.8.
 
 **Siguiente orden:**
 
-1. **Verdad documental:** README, este plan, guía 16, runbook y docs raíz
-   alineados con el código (en curso).
-2. **P1 de medición:** H-01 (`must_not_call`), H-02 (fechas ISO), H-04 (prompt
-   NLU real) y H-08 (fugas en todos los casos).
-3. **D-02 (identidad):** separar conversaciones por identidad con migración,
-   ingesta y envío.
-4. **L3.8 mínimo:** evidencia en el prompt, `on` que corrige/bloquea,
+1. **Canal único:** eliminar el Bot API (código, token, tests y docs) y dejar
+   userbot + operador humano. Sustituye el alcance original de D-02.
+2. **L3.8 mínimo:** evidencia en el prompt, `on` que corrige/bloquea,
    negaciones ligadas y PII redactada en `traces`.
-5. **Cierre:** carga con el modelo, replay de 20 conversaciones, revisión del
+3. **Cierre:** carga con el modelo, replay de 20 conversaciones, revisión del
    runbook y aprobación del dueño.
 
 ## 18.1 Capacidad y contexto (2026-11-29)

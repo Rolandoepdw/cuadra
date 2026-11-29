@@ -8,6 +8,13 @@ tags: [telegram, bot, setup]
 
 # 07 — Bot de Telegram
 
+> **Decisión 2026-11-29:** el Bot API de Telegram **se retira del producto**.
+> Telegram no permite el uso que necesitamos (grupos, administración, inicio de
+> chat con TCP). Este documento queda como referencia histórica hasta que el
+> corte "canal único" elimine `channels/telegram.py`, el token y sus tests. El
+> canal vigente es el userbot; ver `08_telegram_userbot.md` y
+> `00_decisiones.md` §17.
+
 Configura el bot de clientes 1:1. Para publicar en grupos se usa el userbot (`08_telegram_userbot.md`); la identidad `Bot` queda inactiva para difusiones. Cada conversación recuerda por qué cuenta entró (`conversations.identity`) y responde por la misma; los chats que llegan al userbot se atienden con el userbot.
 
 ## 1. Crear el bot

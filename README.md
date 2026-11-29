@@ -11,7 +11,7 @@
 
 <p align="center">
   <img alt="L3.7" src="https://img.shields.io/badge/L3.7-endurecimiento-10E0A0?style=for-the-badge&labelColor=101828">
-  <img alt="636 tests" src="https://img.shields.io/badge/tests-636-10E0A0?style=for-the-badge&labelColor=101828">
+  <img alt="644 tests" src="https://img.shields.io/badge/tests-644-10E0A0?style=for-the-badge&labelColor=101828">
   <img alt="offline" src="https://img.shields.io/badge/offline-100%25-10E0A0?style=for-the-badge&labelColor=101828">
 </p>
 
@@ -148,7 +148,7 @@ Los colores salen del logo: verde menta sobre azul noche.
 | Datos | SQLite, FTS5 y embeddings opcionales con FastEmbed |
 | Agente | Orquestador propio, política determinista y LLM local (llama.cpp / GGUF) |
 | Panel | React 19, TypeScript, Vite 6 y Tailwind 4 |
-| Pruebas | `unittest` (636) y `tsc` |
+| Pruebas | `unittest` (644) y `tsc` |
 
 ## Estructura del repositorio
 
@@ -161,7 +161,7 @@ cuadra/
 │   │   ├── api/           # FastAPI + panel
 │   │   └── channels/      # Telegram bot + userbot
 │   ├── migrations/        # SQL aditivo (024 = multi-categoría)
-│   ├── tests/             # 636 tests
+│   ├── tests/             # 644 tests
 │   └── scripts/           # seeds, replay y laboratorio
 ├── dashboard/             # React + Vite
 ├── cuadra_doc/            # visión, planes, runbook y bitácoras

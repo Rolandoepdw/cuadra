@@ -220,3 +220,28 @@ producto en lugar del listado. Estas reglas fijan **cuándo se habla de entrega*
   Ultraligera») y sin esta regla el «sí» volvía a listar la categoría en vez de
   iniciar la venta (prueba #7). Las confirmaciones («si», «dale», «ok»,
   «listo»…) tampoco cuentan como calificador de la familia.
+
+## 17. Canales, modelos remotos y escala (2026-11-29)
+
+- **El Bot API de Telegram queda fuera del producto.** Telegram impone
+  restricciones que no encajan con el uso real (grupos, administración,
+  inicio de chat con TCP). El canal conversacional es el **userbot**
+  (Telethon). El **operador humano** sigue existiendo como respaldo: si el
+  userbot cae, no entiende o hay un problema grave, el dueño interviene y
+  escribe él mismo. Los mensajes manuales se registran como `operator`.
+  *Estado:* decisión tomada; la eliminación del Bot API en código, token,
+  tests y docs es un corte pendiente ("canal único").
+- **Modelos remotos y contexto.** La operación puede usar modelos free de la
+  suscripción OpenCode Go (OpenAI-compatible), con ventanas de 200K a 1M
+  tokens y la concurrencia (`-np`) que permita cada proveedor. La laptop de
+  4 GB es el despliegue actual, no el techo: `CUADRA_LLM_*` permite subir
+  contexto y modelo sin tocar la lógica. El límite práctico pasa a ser la
+  cola y los workers, no la VRAM.
+- **VPS 24/7 cuando sea rentable.** Si Cuadra genera ingresos, se hostea en un
+  VPS para operar siempre encendido. El diseño debe soportar ese salto sin
+  reescribir el agente.
+- **Dos metas de producto.** (1) Responder como una persona en cualquier
+  situación, incluidos cambios de tema, quejas y silencios. (2) Pasar de
+  "responder como persona" a **agente de ventas real**: estrategia, buenos
+  diálogos, planes, metodología y psicología de venta. Primero lo básico
+  sólido; después el refactor y la escala, sin limitar la base actual.
