@@ -107,6 +107,19 @@ SPEC_TOPICS = {
     "batería": re.compile(r"bater[ií]a|autonom[ií]a|\bmah\b", re.IGNORECASE),
     "cámara": re.compile(r"c[aá]mara", re.IGNORECASE),
     "garantía": re.compile(r"garant[ií]a", re.IGNORECASE),
+    "peso": re.compile(
+        r"\bpesos?\b|\bgramos?\b|\bkilogramos?\b|\bkg\b|\bg\b", re.IGNORECASE
+    ),
+    "color": re.compile(
+        r"\bcolor\b|\bnegro\b|\bblanco\b|\bgris\b|\bplateado\b|\bazul\b|"
+        r"\brojo\b|\bverde\b|\brosa\b|\bdorado\b",
+        re.IGNORECASE,
+    ),
+    "material": re.compile(
+        r"\bmaterial\b|\babs\b|\baluminio\b|\bpl[aá]stico\b|\bmetal\b|"
+        r"\bcuero\b|\bmadera\b",
+        re.IGNORECASE,
+    ),
 }
 
 # Prueba #5: la ficha real suele traer el dato sin el nombre del tema
@@ -139,6 +152,19 @@ SPEC_VALUE_HINTS = {
     "batería": re.compile(r"bater[ií]a|autonom[ií]a|\d+\s*mah", re.IGNORECASE),
     "cámara": re.compile(r"c[aá]mara|\d+\s*mp\b", re.IGNORECASE),
     "garantía": re.compile(r"garant[ií]a|\d+\s*(?:meses|años)", re.IGNORECASE),
+    "peso": re.compile(
+        r"\d+\s*(?:g|kg|gramos?|kilogramos?)\b|\bpesos?\b", re.IGNORECASE
+    ),
+    "color": re.compile(
+        r"\bcolor\b|\bnegro\b|\bblanco\b|\bgris\b|\bplateado\b|\bazul\b|"
+        r"\brojo\b|\bverde\b|\brosa\b|\bdorado\b",
+        re.IGNORECASE,
+    ),
+    "material": re.compile(
+        r"\bmaterial\b|\babs\b|\baluminio\b|\bpl[aá]stico\b|\bmetal\b|"
+        r"\bcuero\b|\bmadera\b",
+        re.IGNORECASE,
+    ),
 }
 
 # Valores que un TCP pudo dejar guardados como "dato_proveedor" y que en

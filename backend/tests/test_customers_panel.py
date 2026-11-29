@@ -18,7 +18,7 @@ from pathlib import Path
 
 from cuadra import config, db
 from cuadra.ai import ingest
-from cuadra.domain import customer_panel, customers, settings
+from cuadra.domain import conversations, customer_panel, customers, settings
 
 
 def _ts(days_ago: int = 0) -> str:
@@ -583,6 +583,20 @@ class MergeTests(CustomerPanelTestCase):
             ).fetchone()[0],
             2,
         )
+        # B-04: the channel identity moved, so the old chat now replies as 2.
+        identifiers = {
+            row[0]
+            for row in self.conn.execute(
+                "SELECT identifier FROM customer_channels WHERE customer_id = 2"
+            )
+        }
+        self.assertEqual(identifiers, {"55500001", "55500002"})
+        self.assertEqual(
+            self.conn.execute(
+                "SELECT COUNT(*) FROM customer_channels WHERE customer_id = 1"
+            ).fetchone()[0],
+            0,
+        )
         self.assertEqual(detail["tags"], ["vip"])
         self.assertEqual(detail["notes"][0]["body"], "nota del origen")
         open_signals = [
@@ -598,6 +612,21 @@ class MergeTests(CustomerPanelTestCase):
         self.assertIsNotNone(merge_row)
         self.assertEqual(merge_row["into_customer_id"], 2)
         self.assertEqual(merge_row["reason"], "mismo cliente")
+
+    def test_a_merged_identity_resolves_to_the_surviving_customer(self):
+        customer_panel.merge(self.conn, 1, 2)
+        # A legacy row can still point at the merged id (an old chat not yet
+        # migrated). Identity must resolve to the survivor, not fork a profile.
+        self.conn.execute(
+            """INSERT INTO customer_channels (customer_id, channel, identifier)
+               VALUES (1, 'telegram', 'legacy-55500001')"""
+        )
+        self.conn.commit()
+        resolved = conversations.get_or_create_customer(
+            self.conn, "telegram", "legacy-55500001"
+        )
+        self.assertEqual(resolved["id"], 2)
+        self.assertEqual(resolved["status"], "ACTIVE")
 
     def test_merge_rejects_itself_and_already_merged_customers(self):
         with self.assertRaises(Exception):

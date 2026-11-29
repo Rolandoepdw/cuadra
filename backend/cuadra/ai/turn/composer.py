@@ -86,7 +86,7 @@ async def _compose_open(
     guard_context = guard_context or _guard_context(product, candidates, context)
 
     def _fallback() -> tuple[str, str]:
-        # Se construye solo si hace falta: una plantilla de reserva no debe
+        # Se construye solo si hace falta: una plantilla de confirmación no debe
         # consumir una variante ni dejar rastro en el contexto del turno.
         if fallback is not None:
             return fallback()

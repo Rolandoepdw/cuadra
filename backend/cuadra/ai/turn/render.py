@@ -254,7 +254,7 @@ def _render_details(
     if missing:
         reply += (
             f" No tengo el dato de {', '.join(missing)}; consulto al almacén y "
-            "te confirmo. ¿Te interesa que te reserve uno?"
+            "te confirmo. ¿Quieres que te pase el pedido al almacén?"
         )
     elif open_request:
         reply += " Si quieres, te confirmo algún dato puntual con el almacén."

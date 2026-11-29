@@ -8,10 +8,23 @@ import { useAuth } from "@/lib/auth";
 export function LoginGate() {
   const { login } = useAuth();
   const [pin, setPinValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    login(pin.trim());
+    setError(null);
+    setBusy(true);
+    try {
+      // E-03: the gate asks the server; a non-empty string is not a login.
+      const ok = await login(pin.trim());
+      if (!ok) {
+        setError("PIN incorrecto o el servidor no responde.");
+        setPinValue("");
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -34,10 +47,12 @@ export function LoginGate() {
                 value={pin}
                 onChange={(e) => setPinValue(e.target.value)}
                 placeholder="••••"
+                aria-invalid={error !== null}
               />
+              {error && <p className="text-sm text-destructive">{error}</p>}
             </div>
-            <Button type="submit" disabled={!pin.trim()}>
-              Entrar
+            <Button type="submit" disabled={!pin.trim() || busy}>
+              {busy ? "..." : "Entrar"}
             </Button>
           </form>
         </CardContent>

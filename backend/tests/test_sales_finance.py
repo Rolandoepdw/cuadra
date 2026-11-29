@@ -215,6 +215,25 @@ class ReservationTests(Phase3TestCase):
         self.assertEqual(ledger["commission_currency"], "USD")
         self.assertEqual(self.product(1)["stock_reserved"], 2)
 
+    def test_quantity_update_uses_the_sale_snapshot(self):
+        sale = self.create_sale(product_id=1)
+        # The TCP mutates the catalog after the sale was accepted.
+        self.conn.execute(
+            "UPDATE products SET price = 200, currency = 'CUP', commission = 90 "
+            "WHERE id = 1"
+        )
+        self.conn.commit()
+
+        updated = sales.update_sale_quantity(self.conn, sale["id"], 2)
+
+        self.assertEqual(updated["amount"], 200.0)  # 2 x frozen 100 USD
+        self.assertEqual(updated["currency"], "USD")
+        self.assertEqual(updated["commission"], 20.0)  # 2 x frozen 10 USD
+        ledger = sales.get_ledger(self.conn, sale["id"])
+        self.assertEqual(ledger["sale_total"], 200.0)
+        self.assertEqual(ledger["commission_earned"], 20.0)
+        self.assertEqual(ledger["commission_currency"], "USD")
+
     def test_sale_is_all_or_nothing_when_stock_is_exhausted(self):
         self.create_sale(product_id=4)
         with self.assertRaises(sales.Invalid):

@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/data_table";
 import { ConfirmDialog } from "@/components/confirm_dialog";
+import { ActionError, QueryError } from "@/components/query_error";
 import {
   Dialog,
   DialogContent,
@@ -35,7 +36,12 @@ const EMPTY: SupplierIn = {
 
 export function TcpTab() {
   const qc = useQueryClient();
-  const { data = [], isLoading } = useQuery({ queryKey: ["suppliers"], queryFn: listSuppliers });
+  const {
+    data = [],
+    isLoading,
+    error: listError,
+    isError: listFailed,
+  } = useQuery({ queryKey: ["suppliers"], queryFn: listSuppliers });
   const { data: zones = [] } = useQuery({ queryKey: ["zones"], queryFn: listZones });
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [creating, setCreating] = useState(false);
@@ -114,12 +120,20 @@ export function TcpTab() {
           Nuevo TCP
         </Button>
       </div>
-      {isLoading ? <p className="text-muted-foreground">Cargando…</p> : <DataTable columns={columns} data={data} />}
+      {listFailed ? (
+        <QueryError error={listError} prefix="No se pudieron cargar los TCP" />
+      ) : isLoading ? (
+        <p className="text-muted-foreground">Cargando…</p>
+      ) : (
+        <DataTable columns={columns} data={data} />
+      )}
+      {remove.isError && <ActionError error={remove.error} />}
 
       <SupplierForm
         open={creating || editing !== null}
         supplier={editing}
         loading={save.isPending}
+        error={save.error}
         onClose={() => {
           setCreating(false);
           setEditing(null);
@@ -145,12 +159,14 @@ function SupplierForm({
   open,
   supplier,
   loading,
+  error,
   onClose,
   onSave,
 }: {
   open: boolean;
   supplier: Supplier | null;
   loading: boolean;
+  error: unknown;
   onClose: () => void;
   onSave: (v: SupplierIn) => void;
 }) {
@@ -279,6 +295,7 @@ function SupplierForm({
             Activo
           </label>
         </div>
+        <ActionError error={error} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={loading}>
             Cancelar

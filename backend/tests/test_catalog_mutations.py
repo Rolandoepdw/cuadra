@@ -385,14 +385,30 @@ class TestResumption(Phase4Fixture):
         ).fetchone()
         self.assertEqual(row["status"], "CLOSED")
 
-    def test_resume_leaves_a_reservation_offer_for_the_next_yes(self):
-        # F5 (prueba #3): la respuesta termina en "¿Te reservo ...?"; el "Si"
+    def test_resume_only_the_escalation_that_was_answered(self):
+        rows = escalations.open_for_product(self.conn, 1, 1)
+        self.assertEqual(len(rows), 2)
+        target = rows[0]
+        sends = tcp_triage.resume_escalations(
+            self.conn,
+            product_id=1,
+            supplier_id=1,
+            answer="peso 200 g",
+            escalation_ids=[int(target["id"])],
+        )
+        self.assertEqual(len(sends), 1)
+        self.assertEqual(sends[0][0], target["conversation_id"])
+        remaining = escalations.open_for_product(self.conn, 1, 1)
+        self.assertEqual([item["id"] for item in remaining], [rows[1]["id"]])
+
+    def test_resume_leaves_a_confirmation_offer_for_the_next_yes(self):
+        # F5 (prueba #3): la respuesta termina en "¿Confirmas ...?"; el "Si"
         # del cliente en el turno siguiente debe encontrar esa oferta.
         tcp_triage.resume_escalations(
             self.conn, product_id=1, supplier_id=1, answer="sí hay"
         )
         context = conversations.get_context(self.conn, 1)
-        self.assertEqual(context["pending_offer"]["kind"], offers.RESERVE)
+        self.assertEqual(context["pending_offer"]["kind"], offers.CONFIRM)
         self.assertEqual(context["pending_offer"]["product_id"], 1)
 
 
@@ -411,7 +427,7 @@ class TestCustomerAnswer(Phase4Fixture):
         self.assertIn("maletín", body)
         self.assertIn("garantía", body)
         self.assertNotIn("E-0001", body)
-        self.assertIn("¿Te reservo", body)
+        self.assertIn("¿Confirmas", body)
 
     def test_internal_terms_are_redacted_from_the_answer(self):
         body = tcp_triage._customer_reply(
@@ -443,7 +459,7 @@ class TestCustomerAnswer(Phase4Fixture):
         )
         self.assertIn("quedan 0 unidades", body)
         self.assertNotIn("Por ahora no tenemos unidades", body)
-        self.assertNotIn("¿Te reservo", body)
+        self.assertNotIn("¿Confirmas", body)
         self.assertIn("te avise cuando vuelva a entrar", body)
 
     def test_out_of_stock_without_stock_details_still_says_it(self):
@@ -469,6 +485,16 @@ class TestCustomerAnswer(Phase4Fixture):
         self.assertNotIn("No me has dado", body)
         self.assertNotIn("direccion", body)
         self.assertIn("Sigo esperando", body)
+
+    def test_a_tcp_question_is_not_an_answer(self):
+        for text in (
+            "el cliente pregunta por peso, pero a q se refiere, peso total del "
+            "mouse o peso extra",
+            "¿Cuál es el peso?",
+            "¿Me confirmas el color?",
+            "no entiendo, explícame",
+        ):
+            self.assertFalse(tcp_triage.looks_like_answer(text), text)
 
     def test_a_stock_refusal_is_still_a_valid_answer(self):
         self.assertTrue(tcp_triage.looks_like_answer("No tengo unidades"))
@@ -750,11 +776,11 @@ class TestOperatorNotifications(Phase4Fixture):
             self.product(2), "Trae estuche y tiene 6 meses de garantía."
         )
         self.assertIn("no tenemos unidades", body)
-        self.assertNotIn("¿Te reservo", body)
+        self.assertNotIn("¿Confirmas", body)
 
     def test_available_product_still_offers_a_reservation(self):
         body = tcp_triage._customer_reply(self.product(1), "Me quedan 2 unidades.")
-        self.assertIn("¿Te reservo", body)
+        self.assertIn("¿Confirmas", body)
 
     def test_reject_notifies_the_waiting_client(self):
         escalations.set_answer(self.conn, 4, "cuesta 4200 MLC")

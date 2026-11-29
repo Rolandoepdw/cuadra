@@ -537,9 +537,15 @@ export interface MetricsSummary {
   tool_calls_today: number;
   tool_errors_today: number;
   tool_calls_per_turn: number;
+  tool_metrics_available: boolean;
   tool_cache_hits_today: number;
   grounding_violations_today: number;
+  grounding_violation_rate: number;
   watchdog_timeouts_today: number;
+  watchdog_rate: number;
+  turns_today: number;
+  fallbacks_today: number;
+  fallback_rate: number;
   top_tools: { method: string; calls: number }[];
 }
 

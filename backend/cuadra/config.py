@@ -49,7 +49,9 @@ WEB_DIR = Path(
 PIN = os.environ.get("CUADRA_PIN", "0000")
 
 # Development mode: enables debug endpoints (POST /api/debug/mensaje, etc.)
-DEBUG = os.environ.get("CUADRA_DEBUG", "1") == "1"
+# A-02: fail closed. A production install that forgets the variable must not
+# expose turn injection and audio upload just because of a permissive default.
+DEBUG = os.environ.get("CUADRA_DEBUG", "0") == "1"
 
 # Service port (dashboard API + static files + Phase 2 webhooks)
 PORT = int(os.environ.get("CUADRA_PORT", "8321"))
@@ -195,9 +197,6 @@ AGENT_TOOLS_MEMORY_MODE = os.environ.get(
 AGENT_TOOLS_ESCALATIONS_MODE = os.environ.get(
     "CUADRA_AGENT_TOOLS_ESCALATIONS_MODE", "off"
 ).strip().lower()
-AGENT_TOOLS_CACHE_TTL_S = float(
-    os.environ.get("CUADRA_AGENT_TOOLS_CACHE_TTL_S", "0")
-)
 AGENT_GROUNDING_MODE = os.environ.get(
     "CUADRA_AGENT_GROUNDING_MODE", "shadow"
 ).strip().lower()
@@ -262,6 +261,12 @@ CUADRA_TRACE_LOG_FILE = Path(
 CUADRA_TRACE_MAX_FILES = int(os.environ.get("CUADRA_TRACE_MAX_FILES", "10"))
 CUADRA_TRACE_MAX_BYTES = int(os.environ.get("CUADRA_TRACE_MAX_BYTES", "52428800"))  # 50 MB
 CUADRA_TRACE_MASK_PII = os.environ.get("CUADRA_TRACE_MASK_PII", "1") == "1"
+
+# A-13: cap debug audio uploads (15 MiB by default) so a dev endpoint cannot
+# exhaust the disk or block the event loop.
+DEBUG_AUDIO_MAX_BYTES = int(
+    os.environ.get("CUADRA_DEBUG_AUDIO_MAX_BYTES", str(15 * 1024 * 1024))
+)
 
 
 def ensure_dirs() -> None:

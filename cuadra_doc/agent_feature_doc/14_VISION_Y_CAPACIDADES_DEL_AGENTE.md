@@ -184,13 +184,11 @@ class ToolSpec:
     domain: str                       # "catalog"
     description: str                  # para el planner y la documentación
     input_model: type[BaseModel]
-    output_model: type[BaseModel]
     permission: Literal["read", "write"] = "read"
     owner: str = "catalog"            # módulo de dominio dueño del dato
-    cache_ttl_s: int = 0              # 0 = cache solo dentro del turno
-    timeout_s: float = 5.0            # lectura local; 5 s ya es un bug
-    redact: tuple[str, ...] = ()      # campos que nunca salen al prompt
-    mode_key: str | None = None       # "agent.tools.catalog.mode"
+    # None = sigue CUADRA_AGENT_TOOL_TIMEOUT_S en cada llamada (C-08).
+    # Es un presupuesto post-hoc: informa `timeout`, no interrumpe el hilo.
+    timeout_s: float | None = None
 ```
 
 ### 5.2 ToolResult
@@ -253,7 +251,7 @@ Claves de settings:
 No es un límite de latencia. Es corrección: si dos partes del turno piden
 `get_product(7)`, deben ver el mismo dato. El cache vive en el `TurnFrame`, se
 invalida al final del turno y después de una escritura de la máquina de estados.
-No se comparte entre turnos salvo `cache_ttl_s > 0` explícito.
+No se comparte entre turnos: el cache es deliberadamente por turno.
 
 ### 5.6 Seguridad del contrato
 
@@ -261,8 +259,9 @@ No se comparte entre turnos salvo `cache_ttl_s > 0` explícito.
   cerrada y el planner solo recibe los `ToolSpec` permitidos.
 - Los argumentos se validan con Pydantic; los strings tienen longitud máxima.
 - Las tools de lectura no reciben SQL ni nombres de tabla.
-- Los campos internos (costo, margen, comisión) se excluyen en `redact` y en
-  `llm_product_json`.
+- Los campos internos (costo, margen, comisión) se excluyen en
+  `llm_product_json`; `ai/tools/base._trace` redacta PII de args y resultado
+  antes de guardar la traza.
 - Una inyección en un mensaje del cliente no puede crear una tool ni saltarse la
   política.
 
@@ -568,7 +567,8 @@ Decisión explícita:
 - **No** se limita el número de iteraciones ni de tools por turno. Si el modelo
   necesita ocho lecturas para responder bien, las hace.
 - `LLM_TIMEOUT_S=120` sigue siendo el timeout de transporte de una llamada.
-- `TOOL_TIMEOUT_S=5` es el timeout de una lectura local; 5 s ya indica un bug.
+- `TOOL_TIMEOUT_S=5` es el presupuesto de una lectura local; 5 s ya indica un
+  bug. Se comprueba al terminar: no cancela la lectura en curso.
 - `CUADRA_AGENT_TURN_WATCHDOG_S=180` (configurable, `0` lo desactiva) es el **detector
   de cuelgue** del turno completo. Si se dispara:
   1. se cancela el trabajo en curso;

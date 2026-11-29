@@ -8,16 +8,22 @@
 # start succeeds or fails, so you can read what happened.
 #
 # Examples:
-#   .\start_cuadra.ps1              # foreground (Ctrl+C to stop)
-#   .\start_cuadra.ps1 -Background  # background, log to data\logs\core.out.log
-#   .\start_cuadra.ps1 -BindHost 127.0.0.1 -Port 8321
+#   .\start_cuadra.ps1                    # foreground, only this laptop
+#   .\start_cuadra.ps1 -Background        # background, log to data\logs\core.out.log
+#   .\start_cuadra.ps1 -Lan              # also reachable from the phone (needs a real PIN)
+#
+# A-02/A-03: the default bind is loopback. Exposing the dashboard on the LAN
+# requires an explicit -Lan and a PIN other than 0000.
 
 [CmdletBinding()]
 param(
-    [string]$BindHost = "0.0.0.0",
+    [string]$BindHost = "127.0.0.1",
     [int]$Port = 8321,
-    [switch]$Background
+    [switch]$Background,
+    [switch]$Lan
 )
+
+if ($Lan) { $BindHost = "0.0.0.0" }
 
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
@@ -42,6 +48,13 @@ if (-not $pin) {
     }
 }
 if (-not $pin) { $pin = "0000" }
+
+# A-02: a default PIN is only acceptable on loopback. On the LAN it must be
+# changed, otherwise anyone on the network can read PII and inject turns.
+$isLoopback = $BindHost -in @("127.0.0.1", "localhost", "::1")
+if (-not $isLoopback -and $pin -eq "0000") {
+    throw "CUADRA_PIN sigue en 0000. Cámbialo en backend\.env antes de exponer el dashboard en la red (o arranca sin -Lan / con -BindHost 127.0.0.1)."
+}
 $pinHeader = @{ "X-PIN" = $pin }
 
 try {

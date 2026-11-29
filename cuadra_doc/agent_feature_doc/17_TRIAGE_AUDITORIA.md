@@ -82,8 +82,8 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
 
 - **C-01** (lecturas tipadas del planner): el usuario eligió L3.8 mínimo; no
   se cablea el rediseño completo en este corte.
-- **C-07/C-08** (contrato de tools y timeout real): se implementa el contrato
-  mínimo o se retira de la doc; no se hace un runtime de tools nuevo.
+- **C-07/C-08** (contrato de tools y timeout): cerrado retirando los campos
+  muertos y documentando el timeout como post-hoc; no se hizo un runtime nuevo.
 - **F-17/G-17/F-18** (gobernador adaptativo y bucket persistido): el código
   adoptó token bucket estático. Se documenta como cambio de rumbo, no como
   deuda pendiente.
@@ -382,6 +382,35 @@ medido (16K / 12000 / 50), P1 de medición y canal único (Bot API fuera, `55638
   del seed queda en `PENDING_APPROVAL`, así no se auto-despacha al arrancar.
 - Suite: **653 tests OK**.
 
-**Siguiente:** L3.8b (C-07 contrato de tools, C-08 timeout real, C-11 tasas con
-denominador, C-10 NLU enriquecido) y luego cierre operativo (carga, replay y
-runbook).
+**Cierre del backlog (2026-11-29):**
+- **Chat real:** se retiró «reserva» (la CTA es «¿Confirmas el pedido?»); un
+  rechazo claro detiene la venta antes de pedir datos; una pregunta del TCP ya
+  no viaja al cliente; `resume_escalations` resuelve solo la escalación
+  correlacionada; peso/color/material entran al guardrail de specs.
+- **B-02:** el cambio de cantidad recalcula desde el snapshot de la venta.
+- **B-03:** la selección manual de grupos respeta categorías, incluido
+  `category_id = NULL`.
+- **B-04:** `merge` mueve `customer_channels` y una identidad `MERGED` resuelve
+  al cliente superviviente.
+- **D-05:** `telegram_logout` acepta la sesión con o sin sufijo `.session`.
+- **D-06:** errores 5xx/timeout de Telethon se reintentan como transitorios.
+- **D-07:** marcas por parte (`image`, `text`, `image_caption`) impiden
+  duplicar un post tras un crash; un `enqueue` fallido deja el post `FAILED`,
+  no `QUEUED` huérfano.
+- **A-02/A-03:** `DEBUG=0` por defecto; bind loopback por defecto y `-Lan`
+  exige un PIN distinto de `0000`.
+- **A-05/A-09/A-12/A-13:** `?status=` real en difusiones, `customers_total`
+  sin merged/suppliers, cotas de `limit`/`offset` y tope de audio de debug.
+- **E-03:** el login valida el PIN contra `/api/health` y un 401 cierra la
+  sesión del panel.
+- **E-04/E-05/E-06:** los paneles muestran errores de query/mutación; el TCP de
+  un producto existente ya no se ofrece como editable.
+- **L3.8b:** se retiraron los campos muertos del `ToolSpec` (`output_model`,
+  `redact`, `cache_ttl_s`, `mode_key`); el timeout se lee en cada llamada y se
+  documenta como post-hoc; métricas con denominador (`*_rate`, `turns_today`).
+- **H-10:** el seed fija exactamente Playa + Marianao, así «Centro no cubierto»
+  no depende de un seed anterior.
+- Suite: **666 tests OK**; `check_all.ps1` verde (tests, tipos y build).
+
+**Siguiente:** C-10 (NLU enriquecido), carga/replay y decisión de merge
+`development → main`.

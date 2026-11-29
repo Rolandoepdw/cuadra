@@ -376,9 +376,11 @@ def seed(
         link["telegram_peer_id"] = str(telegram_id)
     if link:
         supplier = catalog.update_supplier(conn, supplier["id"], link)
-    current = {int(row["id"]) for row in catalog.list_supplier_zones(conn, supplier["id"])}
-    current |= {zones[name]["id"] for name in COVERED}
-    catalog.set_supplier_zones(conn, supplier["id"], sorted(current))
+    # H-10: set (not union) the coverage. A previous demo seed may have left
+    # "Centro" enabled, which silently broke the "Centro no cubierto" case.
+    catalog.set_supplier_zones(
+        conn, supplier["id"], sorted(zones[name]["id"] for name in COVERED)
+    )
 
     products = {spec["name"]: _product(conn, supplier["id"], spec) for spec in PRODUCTS}
 
@@ -417,7 +419,7 @@ def seed(
         conv_main["id"],
         "OUTBOUND",
         "bot",
-        body="Te paso la ficha del EVAL Teclado. ¿Te lo reservo?",
+        body="Te paso la ficha del EVAL Teclado. ¿Confirmas el pedido?",
         external_id="eval-main-4",
     )
     conversations.add_message(
@@ -433,7 +435,7 @@ def seed(
         conv_rec["id"],
         "OUTBOUND",
         "bot",
-        body="Te lo reservo. ¿Me confirmas la entrega?",
+        body="Pedido confirmado. ¿Me confirmas la entrega?",
         external_id="eval-rec-2",
     )
 

@@ -35,6 +35,10 @@ def get_or_create_customer(
     ).fetchone()
     if row is not None:
         customer = dict(row)
+        # B-04: a merged identity always resolves to the surviving customer, so
+        # an old chat can never fork a duplicate profile.
+        if customer.get("status") == "MERGED" and customer.get("merged_into_id"):
+            return get_customer(conn, int(customer["merged_into_id"]))
         # A TCP that was first seen as a customer is promoted, never demoted.
         if kind == "supplier" and customer.get("kind") != "supplier":
             conn.execute(

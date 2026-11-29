@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/data_table";
 import { ConfirmDialog } from "@/components/confirm_dialog";
+import { ActionError, QueryError } from "@/components/query_error";
 import {
   Dialog,
   DialogContent,
@@ -20,7 +21,12 @@ import {
 
 export function CategoriesTab() {
   const qc = useQueryClient();
-  const { data = [], isLoading } = useQuery({ queryKey: ["categories"], queryFn: () => listCategories() });
+  const {
+    data = [],
+    isLoading,
+    error: listError,
+    isError: listFailed,
+  } = useQuery({ queryKey: ["categories"], queryFn: () => listCategories() });
   const [editing, setEditing] = useState<Category | null>(null);
   const [creating, setCreating] = useState(false);
   const [toDelete, setToDelete] = useState<Category | null>(null);
@@ -75,12 +81,20 @@ export function CategoriesTab() {
           Nueva categoría
         </Button>
       </div>
-      {isLoading ? <p className="text-muted-foreground">Cargando…</p> : <DataTable columns={columns} data={data} />}
+      {listFailed ? (
+        <QueryError error={listError} prefix="No se pudieron cargar las categorías" />
+      ) : isLoading ? (
+        <p className="text-muted-foreground">Cargando…</p>
+      ) : (
+        <DataTable columns={columns} data={data} />
+      )}
+      {remove.isError && <ActionError error={remove.error} />}
 
       <CategoryForm
         open={creating || editing !== null}
         category={editing}
         loading={save.isPending}
+        error={save.error}
         onClose={() => {
           setCreating(false);
           setEditing(null);
@@ -106,12 +120,14 @@ function CategoryForm({
   open,
   category,
   loading,
+  error,
   onClose,
   onSave,
 }: {
   open: boolean;
   category: Category | null;
   loading: boolean;
+  error: unknown;
   onClose: () => void;
   onSave: (v: { name: string; active: boolean }) => void;
 }) {
@@ -143,6 +159,7 @@ function CategoryForm({
             Activa
           </label>
         </div>
+        <ActionError error={error} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={loading}>
             Cancelar

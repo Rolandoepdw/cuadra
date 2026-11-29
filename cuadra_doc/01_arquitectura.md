@@ -270,7 +270,7 @@ Reglas:
   2. Evolution API instalada como app Node nativa (posible pero menos soportado fuera de Docker).
   3. *Último recurso:* WSL2 solo para ese componente.
   La decisión se toma al arrancar Fase 2 con una prueba de baneo controlada en la línea secundaria.
-- **Red:** sin puertos abiertos al exterior. Telegram por polling. Dashboard solo escucha en `0.0.0.0` local protegido por PIN (LAN).
+- **Red:** sin puertos abiertos al exterior. Telegram por polling. Dashboard en `127.0.0.1` por defecto; `-Lan` lo expone en `0.0.0.0` y exige un PIN distinto de `0000`.
 
 ### 7.1 Mantenimiento y backups
 

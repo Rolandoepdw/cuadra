@@ -34,6 +34,7 @@ import { Select } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { DataTable } from "@/components/data_table";
 import { ConfirmDialog } from "@/components/confirm_dialog";
+import { QueryError } from "@/components/query_error";
 
 const MODE_LABELS: Record<SalesMode, string> = {
   assisted: "Asistido",
@@ -578,7 +579,9 @@ export function FinancePanel() {
             </div>
           </div>
 
-          {followups.isLoading ? (
+          {followups.isError ? (
+            <QueryError error={followups.error} prefix="No se pudieron cargar los recordatorios" />
+          ) : followups.isLoading ? (
             <p className="text-sm text-muted-foreground">Cargando…</p>
           ) : followups.data && followups.data.items.length > 0 ? (
             <ul className="flex flex-col gap-2">
@@ -717,20 +720,28 @@ export function FinancePanel() {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Ventas</h2>
-        <DataTable
-          columns={salesColumns}
-          data={sales.data?.items ?? []}
-          empty={sales.isLoading ? "Cargando…" : "No hay ventas con ese filtro."}
-        />
+        {sales.isError ? (
+          <QueryError error={sales.error} prefix="No se pudieron cargar las ventas" />
+        ) : (
+          <DataTable
+            columns={salesColumns}
+            data={sales.data?.items ?? []}
+            empty={sales.isLoading ? "Cargando…" : "No hay ventas con ese filtro."}
+          />
+        )}
       </section>
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Libro de comisiones</h2>
-        <DataTable
-          columns={ledgerColumns}
-          data={ledger.data?.items ?? []}
-          empty={ledger.isLoading ? "Cargando…" : "Todavía no hay comisiones."}
-        />
+        {ledger.isError ? (
+          <QueryError error={ledger.error} prefix="No se pudo cargar el libro de comisiones" />
+        ) : (
+          <DataTable
+            columns={ledgerColumns}
+            data={ledger.data?.items ?? []}
+            empty={ledger.isLoading ? "Cargando…" : "Todavía no hay comisiones."}
+          />
+        )}
       </section>
 
       <ConfirmDialog

@@ -113,12 +113,16 @@ export function MetricsPanel() {
           Lecturas que el agente ejecutó hoy: catálogo, ventas, zonas, memoria y
           escalaciones.
         </p>
-        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
           <MetricCard
             title="Llamadas a tools"
             value={summary?.tool_calls_today ?? 0}
             icon={Wrench}
-            subtitle={`${summary?.tool_calls_per_turn ?? 0} por turno`}
+            subtitle={
+              summary?.tool_metrics_available
+                ? `${summary?.tool_calls_per_turn ?? 0} por turno`
+                : "planner off: lectura determinista"
+            }
           />
           <MetricCard
             title="Errores de tools"
@@ -136,7 +140,13 @@ export function MetricsPanel() {
             title="Grounding"
             value={summary?.grounding_violations_today ?? 0}
             icon={ShieldAlert}
-            subtitle={`${summary?.watchdog_timeouts_today ?? 0} watchdogs`}
+            subtitle={`${((summary?.grounding_violation_rate ?? 0) * 100).toFixed(1)}% de ${summary?.turns_today ?? 0} turnos`}
+          />
+          <MetricCard
+            title="Fallback"
+            value={summary?.fallbacks_today ?? 0}
+            icon={ShieldAlert}
+            subtitle={`${((summary?.fallback_rate ?? 0) * 100).toFixed(1)}% · ${summary?.watchdog_timeouts_today ?? 0} watchdogs (${((summary?.watchdog_rate ?? 0) * 100).toFixed(1)}%)`}
           />
         </div>
         {(summary?.top_tools?.length ?? 0) > 0 && (

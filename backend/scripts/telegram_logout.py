@@ -17,12 +17,21 @@ from cuadra import config  # noqa: E402
 
 
 def _session_path() -> Path:
-    return Path(str(config.TELETHON_SESSION) + ".session")
+    # D-05: mirror telegram_user.session_file(); appending ".session" blindly
+    # turned a configured ".../telegram_user.session" into "...session.session"
+    # and silently skipped the revocation.
+    path = Path(config.TELETHON_SESSION)
+    return path if path.suffix == ".session" else Path(f"{path}.session")
 
 
 def _remove_session_files() -> None:
     base = _session_path()
-    for path in (base, Path(str(base) + "-journal")):
+    for path in (
+        base,
+        Path(str(base) + "-journal"),
+        Path(str(base) + "-wal"),
+        Path(str(base) + "-shm"),
+    ):
         if path.exists():
             path.unlink()
             print(f"Archivo eliminado: {path}")

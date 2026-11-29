@@ -471,8 +471,19 @@ def update_sale_quantity(
     if available < new_quantity:
         raise Invalid("not enough stock")
 
+    # B-02: recalculate from the sale's frozen snapshot, never from the live
+    # catalog. `amount` and `commission` are totals; the unit price is derived
+    # from the original quantity so a later catalog mutation cannot rewrite an
+    # already accepted sale.
+    snapshot = {
+        "price": float(sale["amount"]) / max(1, int(sale["quantity"] or 1)),
+        "currency": sale["currency"],
+        "commission": sale["commission"],
+        "commission_type": sale["commission_type"],
+        "commission_currency": sale["commission_currency"],
+    }
     earned, payout, total, ccurrency, ctype = calculate_commission(
-        product, new_quantity, product["currency"]
+        snapshot, new_quantity, sale["currency"]
     )
 
     try:

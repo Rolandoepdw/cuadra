@@ -194,7 +194,6 @@ y dejar el marco del turno listo para el catálogo. **Sin cambiar respuestas.**
 9. `config.py`
    - `CUADRA_AGENT_TURN_WATCHDOG_S = 180` (`0` desactiva).
    - `CUADRA_AGENT_TOOLS_MODE = "off"`.
-   - `CUADRA_AGENT_TOOLS_CACHE_TTL_S = 0`.
    - `CUADRA_AGENT_GROUNDING_MODE = "shadow"`.
    - `CUADRA_AGENT_TOOL_TIMEOUT_S = 5`.
 
@@ -260,8 +259,7 @@ privadas que usan los tests).
 **Cambios de soporte:**
 
 - `config.py`: `CUADRA_AGENT_TURN_WATCHDOG_S=180`, `CUADRA_AGENT_TOOLS_MODE=off`,
-  `CUADRA_AGENT_TOOLS_CACHE_TTL_S=0`, `CUADRA_AGENT_GROUNDING_MODE=shadow`,
-  `CUADRA_AGENT_TOOL_TIMEOUT_S=5`.
+  `CUADRA_AGENT_GROUNDING_MODE=shadow`, `CUADRA_AGENT_TOOL_TIMEOUT_S=5`.
 - `prompts.py`: plantilla `turn_timeout` («Ahora mismo no puedo confirmarte ese
   dato. Dame un momento y te respondo.»), sin placeholders.
 - Watchdog: al dispararse registra el evento `turn_timeout`, devuelve la
@@ -997,14 +995,13 @@ una muestra real etiquetada.
 |---|---|---|
 | `CUADRA_AGENT_TURN_WATCHDOG_S` | `180` | detector de cuelgue; `0` desactiva |
 | `CUADRA_LLM_TIMEOUT_S` | `120` | timeout de una llamada al modelo |
-| `CUADRA_AGENT_TOOL_TIMEOUT_S` | `5` | timeout de una lectura local (se comprueba después de ejecutar; ver C-08) |
+| `CUADRA_AGENT_TOOL_TIMEOUT_S` | `5` | presupuesto post-hoc de una lectura local: se comprueba al terminar y no cancela (C-08) |
 | `CUADRA_AGENT_TOOLS_MODE` | `off` | modo global de tools |
 | `CUADRA_AGENT_TOOLS_CATALOG_MODE` | `off` | modo por dominio |
 | `CUADRA_AGENT_TOOLS_SALES_MODE` | `off` | modo por dominio (también gobierna zonas/logística/ofertas; ver C-18) |
 | `CUADRA_AGENT_TOOLS_MEMORY_MODE` | `off` | modo por dominio |
 | `CUADRA_AGENT_TOOLS_ESCALATIONS_MODE` | `off` | modo por dominio |
-| `CUADRA_AGENT_TOOLS_CACHE_TTL_S` | `0` | definido pero **no aplicado** (solo cache por turno; ver C-07) |
-| `CUADRA_AGENT_GROUNDING_MODE` | `shadow` | `off`/`shadow`/`on`; `on` aún no bloquea (L3.8) |
+| `CUADRA_AGENT_GROUNDING_MODE` | `shadow` | `off`/`shadow`/`on`; `on` reintenta y bloquea (L3.8a) |
 | `CUADRA_LLM_CTX` | `16384` | ventana dura del modelo (VRAM) |
 | `CUADRA_LLM_MAX_PROMPT_TOKENS` | `12000` | presupuesto blando del prompt (latencia) |
 | `CUADRA_HISTORY_WINDOW` | `50` | mensajes de historial como máximo |
@@ -1090,7 +1087,8 @@ Un corte está terminado cuando:
 2. **L3.8a (hecho):** evidencia antes de componer, `on` que reintenta/bloquea,
    negaciones ligadas, PII en `traces`, listado y hechos corregidos; el arranque
    inicia el userbot antes de la cola y la venta seed pendiente no se despacha sola.
-3. **L3.8b:** contrato de tools (`output_model`, `redact`, TTL), timeout real y
+3. **L3.8b:** contrato de tools (campos muertos retirados, timeout post-hoc
+   documentado) y
    tasas con denominador.
 4. **Cierre:** carga con el modelo, replay de 20 conversaciones, revisión del
    runbook y aprobación del dueño.

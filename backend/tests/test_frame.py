@@ -85,14 +85,14 @@ class FrameTestCase(unittest.TestCase):
                     "query": "power bank",
                     "kind": "category",
                 },
-                "pending_offer": {"kind": "reserve", "product_id": 1},
+                "pending_offer": {"kind": "confirm", "product_id": 1},
             }
             conversations.set_context(conn, 1, context)
             frame = self._frame(conn, context)
             self.assertEqual(frame.stage, "DISCOVERY")
             self.assertEqual(frame.focus_product, None)
             self.assertEqual(frame.last_listing.product_ids, [1])
-            self.assertEqual(frame.pending_offer["kind"], "reserve")
+            self.assertEqual(frame.pending_offer["kind"], "confirm")
             self.assertEqual(frame.turn_id, 7)
             self.assertEqual(conversations.get_context(conn, 1), context)
         finally:

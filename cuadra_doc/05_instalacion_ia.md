@@ -249,8 +249,8 @@ backend/data/
 | `CUADRA_TYPING_DELAY_MIN` / `_MAX` | `0` / `0`                     | Delay humano al responder (s); desactivado por defecto |
 | `CUADRA_BUSINESS_START_HOUR` / `_END_HOUR` | `8` / `21`             | Horario simulado (America/Havana)      |
 | `CUADRA_OUT_OF_HOURS_DELAY_MIN` / `_MAX` | `0` / `0`             | Delay fuera de horario (s); desactivado por defecto |
-| `CUADRA_PIN`                | `0000`                              | PIN del dashboard                      |
-| `CUADRA_DEBUG`              | `1`                                 | Habilita `/api/debug/*`                |
+| `CUADRA_PIN`                | `0000`                              | PIN del dashboard; obligatorio cambiarlo para `-Lan` |
+| `CUADRA_DEBUG`              | `0`                                 | Habilita `/api/debug/*` (solo desarrollo) |
 | `CUADRA_PORT`               | `8321`                              | Puerto de la API                       |
 
 **Escalado del contexto:** `CUADRA_LLM_CTX` es la ventana dura (VRAM) y

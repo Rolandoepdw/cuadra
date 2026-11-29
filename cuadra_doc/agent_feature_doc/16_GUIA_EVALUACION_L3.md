@@ -69,10 +69,10 @@ dashboard, pero la prueba la haces con tu cuenta cliente real.
 
 ### 1.3 Cliente — memoria
 
-| Envía                                                                         | Espera                                            |
-| ----------------------------------------------------------------------------- | ------------------------------------------------- |
+| Envía                                                                     | Espera                                            |
+| ------------------------------------------------------------------------- | ------------------------------------------------- |
 | «me llamo Ana Prueba, vivo en Playa, calle 1 #2, mi teléfono es 55500001» | lo toma (o lo usa al pedir los datos de la venta) |
-| «¿ya me dijiste mi dirección?»                                                | la recuerda; no la pide de nuevo                  |
+| «¿ya me dijiste mi dirección?»                                            | la recuerda; no la pide de nuevo                  |
 
 ### 1.4 Cliente + TCP — escalación
 

@@ -487,11 +487,24 @@ def _map_error(exc: Exception) -> Exception:
         InviteHashExpiredError,
         InviteHashInvalidError,
         PeerFloodError,
+        RPCError,
+        ServerError,
         SlowModeWaitError,
+        TimedOutError,
         UserBannedInChannelError,
     )
 
     from cuadra.ai.queue import PermanentJobError, RateLimited
+
+    # D-06: 5xx/timeouts from Telegram are transient. Treating them as a
+    # final failure turned a brief server hiccup into a FAILED broadcast post
+    # with no retry, unlike the network errors the queue already retries.
+    if isinstance(exc, (TimedOutError, ServerError)):
+        return TimeoutError(str(exc))
+    if isinstance(exc, RPCError):
+        code = getattr(exc, "code", None)
+        if isinstance(code, int) and 500 <= abs(code) < 600:
+            return TimeoutError(str(exc))
 
     if isinstance(exc, FloodWaitError):
         seconds = getattr(exc, "seconds", 0) or 0
@@ -567,7 +580,15 @@ async def resolve_peer(target: str) -> str | None:
     the supplier row that stores the `@usuario`.
     """
     client = _require_client()
-    entity = await _resolve(client, target)
+    try:
+        entity = await _resolve(client, target)
+    except Exception as exc:  # noqa: BLE001 - mapped below
+        # D-06: resolution failures hit the same transient/permanent rules;
+        # before, a 5xx here escaped unmapped and failed the job outright.
+        mapped = _map_or_cool_down(exc)
+        if mapped is exc:
+            raise
+        raise mapped from exc
     peer_id = getattr(entity, "id", None)
     return str(peer_id) if peer_id is not None else None
 

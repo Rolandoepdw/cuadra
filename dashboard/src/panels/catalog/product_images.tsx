@@ -5,6 +5,7 @@ import { deleteImage, getProduct, setMainImage, uploadImage } from "@/lib/api";
 import type { Product } from "@/types/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { ActionError, QueryError } from "@/components/query_error";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +25,7 @@ export function ProductImages({
 }) {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
-  const { data } = useQuery({
+  const { data, error: listError, isError: listFailed } = useQuery({
     queryKey: ["product", product.id],
     queryFn: () => getProduct(product.id),
     enabled: open,
@@ -70,7 +71,13 @@ export function ProductImages({
             </Button>
           </div>
 
-          {images.length === 0 ? (
+          {(upload.isError || setMain.isError || remove.isError) && (
+            <ActionError error={upload.error ?? setMain.error ?? remove.error} />
+          )}
+
+          {listFailed ? (
+            <QueryError error={listError} prefix="No se pudieron cargar las imágenes" />
+          ) : images.length === 0 ? (
             <p className="text-sm text-muted-foreground">Sin imágenes todavía.</p>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

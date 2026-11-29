@@ -21,7 +21,7 @@ REGLAS COMERCIALES (inviolables)
 - Siempre dar: producto, precio EXACTO con moneda (USD o CUP), si incluye transporte,
   y zona de entrega. Si un dato no está en el contexto, NO lo inventes.
 - Nunca inventar precio, stock, garantía ni especificación. Si falta un dato, avisa
-  que lo verificarás con el almacén y ofrece reservar.
+  que lo verificarás con el almacén y ofrece confirmar el pedido.
 - Nunca prometer 24/7 ni disponibilidad inmediata de una persona real.
 - Nunca dar ni pedir datos personales sensibles más allá del nombre y la dirección de entrega.
 - Nunca mencionar comisiones, márgenes, costos de compra ni datos internos del negocio,
@@ -40,7 +40,7 @@ ESTADO DE LA CONVERSACIÓN
 - Si hay un escalado pendiente al proveedor: informa que está verificando y da un
   plazo honesto ("en unos minutos te confirmo").
 - Si el producto está agotado: dilo de frente y ofrece alternativas o espera de stock.
-- Si hay stock y precio claros: empuja al cierre con naturalidad ("¿te lo reservo y
+- Si hay stock y precio claros: empuja al cierre con naturalidad ("¿confirmas el pedido y
   coordinamos la entrega?" / "¿cerramos el pedido?"). Evita pronombres de género
   para el producto.
 
@@ -169,8 +169,8 @@ TRANSPORT_CLAUSES = {
 # deliberately absent: it is only discussed when the customer asks or when the
 # address is captured, and never assumed from where the customer lives.
 PRODUCT_CARD_TITLE = "📦 {producto} — {precio} {moneda}"
-PRODUCT_CARD_CTA = "¿Te lo reservo?"
-PRODUCT_CARD_CTA_BUY = "¿Te lo reservo y coordinamos la entrega?"
+PRODUCT_CARD_CTA = "¿Confirmas el pedido?"
+PRODUCT_CARD_CTA_BUY = "¿Confirmas el pedido y coordinamos la entrega?"
 
 TEMPLATES = {
     # L3.0: a hung turn gets one safe answer and is not retried.
@@ -179,7 +179,7 @@ TEMPLATES = {
     ),
     "missing_data_escalate": (
         "Ese detalle no lo tengo a mano, pero le consulto al almacén ahora mismo "
-        "y te confirmo en un rato. Mientras tanto, ¿te interesa que te reserve uno?"
+        "y te confirmo en un rato. ¿Quieres que te pase el pedido al almacén?"
     ),
     "out_of_stock": (
         "Por ahora no me queda ninguna unidad de {producto}. Tengo {alternativa_1} en "
@@ -217,7 +217,7 @@ TEMPLATES = {
     ),
     "fallback_product": (
         "Sí, tenemos {producto}. Está en {precio} {moneda}. "
-        "¿Te reservo uno y coordinamos la entrega?"
+        "¿Confirmas el pedido y coordinamos la entrega?"
     ),
     "escalation_question": (
         "Te escribo de Cuadra. Consulta sobre tu producto ref: "
@@ -228,11 +228,11 @@ TEMPLATES = {
         "[E-{escalation_id:04d}]. Gracias."
     ),
     "escalation_resolved": (
-        "Ya me confirmó el almacén: {respuesta} ¿Te reservo {producto} y "
+        "Ya me confirmó el almacén: {respuesta} ¿Confirmas el pedido de {producto} y "
         "coordinamos la entrega?"
     ),
     "escalation_resolved_summary": (
-        "Ya me confirmó el almacén: {respuesta} ¿Te reservo {producto} y "
+        "Ya me confirmó el almacén: {respuesta} ¿Confirmas el pedido de {producto} y "
         "coordinamos la entrega?"
     ),
     "escalation_resolved_out_of_stock": (
@@ -244,7 +244,7 @@ TEMPLATES = {
         "cuando vuelva a entrar?"
     ),
     "escalation_resolved_generic": (
-        "Ya me confirmó el almacén que sí está disponible. ¿Te reservo "
+        "Ya me confirmó el almacén que sí está disponible. ¿Confirmas el pedido de "
         "{producto} y coordinamos la entrega?"
     ),
     "escalation_resolved_generic_out_of_stock": (
@@ -275,11 +275,11 @@ TEMPLATES = {
     ),
     "mutation_reverted": (
         "Corrijo lo que te dije: {producto} vuelve a estar en {precio} "
-        "{moneda}. Si quieres, te lo confirmo de nuevo antes de reservar."
+        "{moneda}. Si quieres, te lo confirmo de nuevo antes de confirmar."
     ),
     "mutation_reverted_generic": (
         "Corrijo lo que te dije: el dato anterior vuelve a estar vigente. "
-        "Si quieres, te lo confirmo de nuevo antes de reservar."
+        "Si quieres, te lo confirmo de nuevo antes de confirmar."
     ),
     "sale_ask_data": (
         "Son {total} {moneda} por {cantidad} x {producto}. Todavía me falta "
@@ -297,7 +297,7 @@ TEMPLATES = {
     "sale_delivered": "Entregado. ¡Gracias por confiar en Cuadra!",
     "sale_unavailable": (
         "El almacén no tiene disponibilidad para {order_code}. No quiero prometerte "
-        "algo que no puedo cumplir; te ofrezco otra opción o te devuelvo la reserva."
+        "algo que no puedo cumplir; te ofrezco otra opción o lo dejo sin efecto."
     ),
     "sale_cancelled": "Tu pedido {order_code} quedó cancelado. Si quieres, miramos otra opción.",
     # `sale_followup` v2 (doc 13 §10.24): one reminder, only when the customer
@@ -324,11 +324,11 @@ TEMPLATES = {
     # F14 (prueba #4): responder cuántas unidades quedan, sin inventar stock.
     "stock_available_one": (
         "De {producto} me queda 1 unidad disponible a {precio} {moneda}. "
-        "¿Te la reservo?"
+        "¿La confirmas?"
     ),
     "stock_available": (
         "De {producto} me quedan {cantidad} unidades disponibles a {precio} "
-        "{moneda}. ¿Te reservo {cantidad}?"
+        "{moneda}. ¿Confirmas {cantidad}?"
     ),
     "stock_short_one": (
         "De {producto} solo me queda 1 unidad ahora mismo. ¿Te sirve una o le "
@@ -363,7 +363,7 @@ TEMPLATES = {
         "zona y te confirmo si llegamos."
     ),
     "delivery_zone_covered": (
-        "Sí, en {zonas} sí entregamos {producto}. ¿Te lo reservo y coordinamos "
+        "Sí, en {zonas} sí entregamos {producto}. ¿Confirmas el pedido y coordinamos "
         "la entrega?"
     ),
     # F8 (prueba #3): post-venta cerrada. Solo el pedido y su estado; nunca
@@ -440,7 +440,7 @@ TEMPLATE_VARIANTS = {
     "catalog_list": [
         "De {categoria} tengo: {lista}. ¿Cuál te interesa?",
         "Te muestro lo que hay en {categoria}: {lista}. Dime cuál y te paso el detalle.",
-        "En {categoria} ahora mismo tengo {lista}. ¿Te reservo alguno?",
+        "En {categoria} ahora mismo tengo {lista}. ¿Confirmas alguno?",
     ],
     "catalog_table": [
         "Esto es lo que tengo en {categoria}:\n{tabla}\n"
@@ -481,9 +481,9 @@ TEMPLATE_VARIANTS = {
         "confirmo la entrega.",
     ],
     "delivery_zone_covered": [
-        "Sí, en {zonas} sí entregamos {producto}. ¿Te lo reservo y coordinamos "
+        "Sí, en {zonas} sí entregamos {producto}. ¿Confirmas el pedido y coordinamos "
         "la entrega?",
-        "Esa zona la cubrimos: entregamos {producto} en {zonas}. ¿Te lo reservo?",
+        "Esa zona la cubrimos: entregamos {producto} en {zonas}. ¿Confirmas el pedido?",
     ],
     "ask_product_data": [
         "Sobre {producto}, ¿qué dato necesitas? Te lo confirmo.",
@@ -496,9 +496,9 @@ TEMPLATE_VARIANTS = {
     ],
     "fallback_product": [
         "Sí, tenemos {producto}. Está en {precio} {moneda}. "
-        "¿Te reservo uno y coordinamos la entrega?",
-        "{producto} a {precio} {moneda}. ¿Te lo reservo?",
-        "Sí, {producto}, {precio} {moneda}. ¿Quieres que lo reserve?",
+        "¿Confirmas el pedido y coordinamos la entrega?",
+        "{producto} a {precio} {moneda}. ¿Confirmas el pedido?",
+        "Sí, {producto}, {precio} {moneda}. ¿Lo confirmas?",
     ],
     "sale_ask_data": [
         "Son {total} {moneda} por {cantidad} x {producto}. Todavía me falta "
@@ -543,20 +543,20 @@ TEMPLATE_VARIANTS = {
     ],
     "stock_available": [
         "De {producto} me quedan {cantidad} unidades disponibles a {precio} "
-        "{moneda}. ¿Te reservo {cantidad}?",
+        "{moneda}. ¿Confirmas {cantidad}?",
         "Tengo {cantidad} unidades de {producto} a {precio} {moneda}. ¿Cuántas "
-        "te aparto?",
-        "Quedan {cantidad} de {producto}, a {precio} {moneda}. ¿Te reservo?",
+        "quieres?",
+        "Quedan {cantidad} de {producto}, a {precio} {moneda}. ¿Confirmas?",
     ],
     "stock_short_one": [
         "De {producto} solo me queda 1 unidad ahora mismo. ¿Te sirve una o le "
         "pregunto al almacén si entra más?",
-        "Me queda una sola unidad de {producto}. ¿Te la aparto?",
+        "Me queda una sola unidad de {producto}. ¿La confirmas?",
     ],
     "stock_short_many": [
         "De {producto} solo me quedan {cantidad} unidades ahora mismo. ¿Te "
         "sirven {cantidad} o le pregunto al almacén si entra más?",
-        "Me quedan {cantidad} unidades de {producto}. ¿Te aparto esas o consulto "
+        "Me quedan {cantidad} unidades de {producto}. ¿Confirmas esas o consulto "
         "si entra más?",
     ],
 }

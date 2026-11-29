@@ -21,6 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/data_table";
 import { ConfirmDialog } from "@/components/confirm_dialog";
+import { ActionError, QueryError } from "@/components/query_error";
 import {
   Dialog,
   DialogContent,
@@ -34,7 +35,12 @@ const STATUSES: ProductStatus[] = ["ACTIVE", "OUT_OF_STOCK", "PAUSED", "REMOVED"
 
 export function ProductsTab() {
   const qc = useQueryClient();
-  const { data = [], isLoading } = useQuery({ queryKey: ["products"], queryFn: () => listProducts() });
+  const {
+    data = [],
+    isLoading,
+    error: productsError,
+    isError: productsFailed,
+  } = useQuery({ queryKey: ["products"], queryFn: () => listProducts() });
   const { data: suppliers = [] } = useQuery({ queryKey: ["suppliers"], queryFn: listSuppliers });
   const { data: categories = [] } = useQuery({
     queryKey: ["categories"],
@@ -112,7 +118,14 @@ export function ProductsTab() {
           Nuevo producto
         </Button>
       </div>
-      {isLoading ? <p className="text-muted-foreground">Cargando…</p> : <DataTable columns={columns} data={data} />}
+      {productsFailed ? (
+        <QueryError error={productsError} prefix="No se pudo cargar el catálogo" />
+      ) : isLoading ? (
+        <p className="text-muted-foreground">Cargando…</p>
+      ) : (
+        <DataTable columns={columns} data={data} />
+      )}
+      {remove.isError && <ActionError error={remove.error} />}
 
       <ProductForm
         open={creating || editing !== null}
@@ -121,6 +134,7 @@ export function ProductsTab() {
         categories={categories}
         zones={zones}
         loading={save.isPending}
+        error={save.error}
         onClose={() => {
           setCreating(false);
           setEditing(null);
@@ -157,6 +171,7 @@ function ProductForm({
   categories,
   zones,
   loading,
+  error,
   onClose,
   onSave,
 }: {
@@ -166,6 +181,7 @@ function ProductForm({
   categories: { id: number; name: string }[];
   zones: Zone[];
   loading: boolean;
+  error: unknown;
   onClose: () => void;
   onSave: (v: ProductIn) => void;
 }) {
@@ -226,13 +242,25 @@ function ProductForm({
             <Textarea value={form.description ?? ""} onChange={(e) => set("description", e.target.value)} />
           </Field>
           <Field label="TCP">
-            <Select value={form.supplier_id} onChange={(e) => set("supplier_id", Number(e.target.value))}>
+            {/* E-06: the backend freezes the TCP of an existing listing so the
+                sale history keeps its source. Do not offer a save that lies. */}
+            <Select
+              value={form.supplier_id}
+              disabled={product !== null}
+              onChange={(e) => set("supplier_id", Number(e.target.value))}
+            >
               {suppliers.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
               ))}
             </Select>
+            {product !== null && (
+              <p className="text-xs text-muted-foreground">
+                El TCP no se puede cambiar en un producto existente. Crea uno nuevo si cambió de
+                proveedor.
+              </p>
+            )}
           </Field>
           <Field label="Categoría">
             <Select
@@ -325,6 +353,7 @@ function ProductForm({
             </div>
           </Field>
         </div>
+        <ActionError error={error} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={loading}>
             Cancelar

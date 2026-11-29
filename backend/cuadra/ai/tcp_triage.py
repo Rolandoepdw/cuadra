@@ -344,7 +344,19 @@ _NOT_AN_ANSWER = re.compile(
     r"\bpreg[uú]ntale\s+a\b|"
     r"\bahora\s+no\s+puedo\b|"
     r"\bno\s+puedo\s+ahora\b|"
-    r"\bno\s+tengo\s+acceso\b",
+    r"\bno\s+tengo\s+acceso\b|"
+    # A TCP that asks a question is not answering yet: send it to the operator,
+    # never to the customer. This is the "peso total o peso extra" case.
+    r"\ba\s*q\s+se\s+refiere\b|"
+    r"\ba\s+qu[eé]\s+se\s+refiere\b|"
+    r"\bpeso\s+(?:total|extra)\b|"
+    r"\bme\s+confirmas?\b|"
+    r"\bme\s+dices?\b|"
+    r"\bcu[aá]l\s+(?:es|de\s+(?:los|las|estos|estas))\b|"
+    r"\bqu[eé]\s+(?:peso|modelo|color|medida|talla|tipo)\b|"
+    r"\bpuedes\s+(?:confirmar|decir|especificar|aclarar)\b|"
+    r"\bno\s+entiendo\b|"
+    r"\bexpl[ií]came\b",
     re.IGNORECASE,
 )
 
@@ -543,13 +555,24 @@ def resume_escalations(
     supplier_id: int,
     answer: str,
     summary: str | None = None,
+    escalation_ids: list[int] | None = None,
 ) -> list[tuple[int, int]]:
-    """Resolve every open escalation of the product and answer each client once.
+    """Resolve the escalation(s) tied to this answer and notify each client once.
 
+    `escalation_ids` limits the resumption to the escalation the TCP actually
+    answered. Without it (a catalog mutation) every open escalation of the
+    product is resumed, which is the desired behavior for a price/stock update.
     Returns `(conversation_id, outbound_message_id)` pairs for the caller to
     enqueue `send_message` jobs.
     """
     open_rows = escalations.open_for_product(conn, product_id, supplier_id)
+    if escalation_ids is not None:
+        wanted = {int(value) for value in escalation_ids}
+        open_rows = [
+            escalation
+            for escalation in open_rows
+            if int(escalation["id"]) in wanted
+        ]
     if not open_rows:
         return []
 
@@ -574,8 +597,8 @@ def resume_escalations(
                 conn, conversation_id, "OUTBOUND", "bot", body=reply
             )
             conversations.set_status(conn, conversation_id, "ACTIVE")
-            # F5: la respuesta del almacén termina en "¿Te reservo ...?"; el
-            # siguiente "Si" del cliente debe ejecutar esa oferta.
+            # F5: la respuesta del almacén cierra con "¿Confirmas el pedido?";
+            # el siguiente "Si" del cliente debe ejecutar esa oferta.
             context = conversations.get_context(conn, conversation_id)
             offers.save(context, offers.detect(reply, product_id))
             conversations.set_context(conn, conversation_id, context)

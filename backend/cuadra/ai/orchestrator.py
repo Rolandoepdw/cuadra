@@ -880,7 +880,7 @@ async def run_turn(conn, conversation, turn: dict) -> dict:
     if (
         offer_answer == "no"
         and offer is not None
-        and offer["kind"] == offers.RESERVE
+        and offer["kind"] == offers.CONFIRM
         and offer_product is not None
     ):
         product = offer_product
@@ -896,8 +896,8 @@ async def run_turn(conn, conversation, turn: dict) -> dict:
             "stage": "CLOSE",
         }
     elif offer_answer == "yes" and offer is not None:
-        if offer["kind"] == offers.RESERVE and offer_product is not None:
-            # "Si" a "¿te reservo?" es una intención de compra del producto
+        if offer["kind"] == offers.CONFIRM and offer_product is not None:
+            # "Si" a "¿confirmas el pedido?" es una intención de compra del producto
             # ofrecido, aunque el NLU solo haya visto un "Si".
             product = offer_product
             product_source = "offer"
@@ -955,6 +955,7 @@ async def run_turn(conn, conversation, turn: dict) -> dict:
         generator = sale_outcome["generator"]
         escalation_question = sale_outcome["escalation_question"]
         stage = sale_outcome["stage"]
+        clear_product = bool(sale_outcome.get("clear_product"))
         sale = sale_outcome.get("sale")
         sale_qty = sale_outcome.get("sale_qty")
     else:

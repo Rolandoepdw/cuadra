@@ -67,13 +67,12 @@ class ToolSpec:
     domain: str
     description: str
     input_model: type[BaseModel] | None = None
-    output_model: type[BaseModel] | None = None
     permission: Literal["read", "write"] = READ
     owner: str = ""
-    cache_ttl_s: int = 0
-    timeout_s: float = 5.0
-    redact: tuple[str, ...] = ()
-    mode_key: str | None = None
+    # Post-hoc budget: a read that finishes late is reported as `timeout`; the
+    # call is not preempted (C-08). `None` = read CUADRA_AGENT_TOOL_TIMEOUT_S at
+    # call time so a hot change applies; an explicit value pins the tool.
+    timeout_s: float | None = None
 
 
 @dataclass
@@ -217,13 +216,20 @@ class Registry:
             )
 
         duration_ms = (time.perf_counter() - started) * 1000
-        if spec.timeout_s and duration_ms > spec.timeout_s * 1000:
+        # C-08: the limit is read at call time (a hot config change applies) and
+        # is a post-hoc budget, not cancellation.
+        limit = (
+            spec.timeout_s
+            if spec.timeout_s is not None
+            else float(getattr(config, "AGENT_TOOL_TIMEOUT_S", 0) or 0)
+        )
+        if limit and duration_ms > limit * 1000:
             return self._fail(
                 spec=spec,
                 name=name,
                 error=ToolError(
                     TIMEOUT,
-                    f"{name} took {duration_ms:.0f} ms (limit {spec.timeout_s:.0f} s)",
+                    f"{name} took {duration_ms:.0f} ms (limit {limit:.0f} s)",
                     {"duration_ms": round(duration_ms, 2)},
                 ),
                 started=started,
@@ -355,8 +361,9 @@ class Registry:
         getattr(frame, "cache", {}).clear()
 
 
-def timeout_seconds() -> float:
-    return float(getattr(config, "AGENT_TOOL_TIMEOUT_S", 5.0))
+def timeout_seconds() -> float | None:
+    """Sentinel for a tool that follows CUADRA_AGENT_TOOL_TIMEOUT_S live."""
+    return None
 
 
 registry = Registry()

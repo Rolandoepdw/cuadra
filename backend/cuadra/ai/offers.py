@@ -2,12 +2,12 @@
 
 A bare "Si" only means something against the question that preceded it. The
 turn that asks an offer stores it in the conversation context; the next turn
-consumes it. An offer never survives a second turn, so an old "¿Te reservo?"
-cannot be answered three messages later.
+consumes it. An offer never survives a second turn, so an old "¿Confirmas el
+pedido?" cannot be answered three messages later.
 
 Kinds:
 
-- `reserve`: the bot offered to reserve the product (the normal closing
+- `confirm`: the bot asked the customer to confirm the order (the normal closing
   question). "Si" starts/advances the sale, "No" declines it.
 - `alternatives`: the bot offered to show alternatives of an out-of-stock
   product. "Si" lists them.
@@ -19,12 +19,18 @@ import re
 
 from cuadra.domain import catalog
 
-RESERVE = "reserve"
+CONFIRM = "confirm"
 ALTERNATIVES = "alternatives"
 SIBLINGS = "siblings"
 
-# Only a question counts: "Ya te lo reservé" is a confirmation, not an offer.
-_RESERVE = re.compile(r"¿[^?]*\bres[eé]rv", re.IGNORECASE)
+# Only a question counts: "Ya quedó confirmado" is a confirmation, not an offer.
+# `reserv` stays as a legacy pattern for old history/contexts; new replies use
+# "confirmar el pedido".
+_CONFIRM = re.compile(
+    r"¿[^?]*\b(?:confirm\w*|dejo registrado|dejamos|aparto|reserv|pase el "
+    r"pedido|pedido al almac[eé]n|cerramos el pedido)\b",
+    re.IGNORECASE,
+)
 _ALTERNATIVES = re.compile(r"¿[^?]*echo un vistazo", re.IGNORECASE)
 _SIBLINGS = re.compile(
     r"¿[^?]*(enseño|pase el detalle|cotizo|muestro)", re.IGNORECASE
@@ -32,8 +38,8 @@ _SIBLINGS = re.compile(
 
 _YES = {
     "si", "claro", "dale", "ok", "okay", "vale", "perfecto", "confirmo",
-    "confirmado", "vamos", "quiero", "llevo", "reservamela", "reservalo",
-    "reservala", "palante", "listo", "acuerdo", "supuesto", "obvio", "seguro",
+    "confirmado", "vamos", "quiero", "llevo", "palante", "listo", "acuerdo",
+    "supuesto", "obvio", "seguro",
 }
 _NO = {
     "no", "nop", "nel", "todavia", "ahora", "dejalo", "pienso", "despues",
@@ -57,7 +63,7 @@ def detect(
     """Return the offer the bot just made, if any."""
     text = reply or ""
     for kind, pattern in (
-        (RESERVE, _RESERVE),
+        (CONFIRM, _CONFIRM),
         (ALTERNATIVES, _ALTERNATIVES),
         (SIBLINGS, _SIBLINGS),
     ):

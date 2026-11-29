@@ -16,9 +16,10 @@ from unittest.mock import AsyncMock, patch
 from fastapi.routing import Mount
 from fastapi.testclient import TestClient
 
-from cuadra import config, db, main
+from cuadra import channels, config, db, main
+from cuadra.ai import handlers
 from cuadra.channels import telegram_user
-from cuadra.domain import conversations
+from cuadra.domain import broadcasts as broadcasts_domain, conversations
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
@@ -122,6 +123,200 @@ class SeedResetTests(unittest.TestCase):
                 self.assertEqual(count, 0, table)
         finally:
             conn.close()
+
+
+class TransientRpcTests(unittest.TestCase):
+    """D-06: 5xx/timeouts from Telegram are retried, not marked FAILED."""
+
+    def test_server_errors_are_transient(self):
+        from telethon.errors import RPCError, ServerError, TimedOutError
+
+        for exc in (
+            ServerError(None, "INTERNAL"),
+            TimedOutError(None, "Timeout"),
+            RPCError(None, "INTERNAL", code=500),
+        ):
+            mapped = telegram_user._map_error(exc)
+            self.assertIsInstance(mapped, TimeoutError, type(exc).__name__)
+
+    def test_client_errors_stay_permanent(self):
+        from telethon.errors import ChannelPrivateError
+
+        mapped = telegram_user._map_error(ChannelPrivateError(None))
+        self.assertNotIsInstance(mapped, TimeoutError)
+
+
+class ManualBroadcastCategoryTests(unittest.TestCase):
+    """B-03: manual group picks still obey the category rule."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._old_db_path = config.DB_PATH
+        config.DB_PATH = Path(self._tmp.name) / "test.db"
+        conn = db.connect()
+        try:
+            db.apply_migrations(conn)
+            conn.executemany(
+                "INSERT INTO categories (id, name) VALUES (?, ?)",
+                [(1, "Accesorios"), (2, "Audio")],
+            )
+            conn.execute(
+                "INSERT INTO suppliers (id, name) VALUES (1, 'TCP')"
+            )
+            conn.execute(
+                """INSERT INTO products
+                   (id, supplier_id, category_id, name, price, commission)
+                   VALUES (1, 1, 1, 'Mouse', 10, 1)"""
+            )
+            conn.executemany(
+                """INSERT INTO broadcast_groups
+                   (id, channel, target, name, status, sender)
+                   VALUES (?, 'telegram', ?, ?, 'ACTIVE', 'userbot')""",
+                [(1, "@acc", "Accesorios"), (2, "@audio", "Audio")],
+            )
+            conn.executemany(
+                "INSERT INTO group_categories (group_id, category_id) VALUES (?, ?)",
+                [(1, 1), (2, 2)],
+            )
+            conn.execute(
+                """INSERT INTO broadcasts (id, channel, template, product_id)
+                   VALUES (1, 'telegram', 'hola', 1)"""
+            )
+            conn.executemany(
+                "INSERT INTO broadcast_group_links (broadcast_id, group_id) VALUES (1, ?)",
+                [(1,), (2,)],
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def tearDown(self):
+        config.DB_PATH = self._old_db_path
+        self._tmp.cleanup()
+
+    def test_manual_targets_exclude_a_group_for_another_category(self):
+        conn = db.connect()
+        try:
+            broadcast = broadcasts_domain.get_broadcast(conn, 1)
+            groups = broadcasts_domain.eligible_groups(conn, broadcast)
+        finally:
+            conn.close()
+        self.assertEqual([group["id"] for group in groups], [1])
+
+
+class DashboardApiContractTests(unittest.TestCase):
+    """A-05/A-12: the documented query names and bounds are enforced."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._old_db_path = config.DB_PATH
+        self._old_debug = config.DEBUG
+        config.DB_PATH = Path(self._tmp.name) / "test.db"
+        config.DEBUG = True
+        conn = db.connect()
+        try:
+            db.apply_migrations(conn)
+            conn.executemany(
+                """INSERT INTO broadcast_groups
+                   (id, channel, target, name, status, sender)
+                   VALUES (?, 'telegram', ?, ?, ?, 'userbot')""",
+                [
+                    (1, "@a", "Activo", "ACTIVE"),
+                    (2, "@b", "Pausado", "PAUSED"),
+                ],
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        self.client = TestClient(main.app)
+        self.headers = {"X-PIN": config.PIN or ""}
+
+    def tearDown(self):
+        config.DB_PATH = self._old_db_path
+        config.DEBUG = self._old_debug
+        self._tmp.cleanup()
+
+    def test_status_filter_is_not_silently_ignored(self):
+        response = self.client.get(
+            "/api/broadcast-groups?status=PAUSED", headers=self.headers
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual([row["id"] for row in response.json()], [2])
+
+    def test_debug_escalations_bounds_limit_and_offset(self):
+        for query in ("limit=0", "limit=501", "offset=-1"):
+            response = self.client.get(
+                f"/api/debug/escalations?{query}", headers=self.headers
+            )
+            self.assertEqual(response.status_code, 422, query)
+
+
+class BroadcastIdempotencyTests(unittest.TestCase):
+    """D-07: a crash after the send must not publish the post twice."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self._old_db_path = config.DB_PATH
+        config.DB_PATH = Path(self._tmp.name) / "test.db"
+        conn = db.connect()
+        try:
+            db.apply_migrations(conn)
+            conn.execute(
+                """INSERT INTO broadcast_groups
+                   (id, channel, target, name, status, sender)
+                   VALUES (1, 'telegram', '@grupo', 'Grupo', 'ACTIVE', 'userbot')"""
+            )
+            conn.execute(
+                """INSERT INTO broadcasts (id, channel, template, status)
+                   VALUES (1, 'telegram', 'hola', 'SCHEDULED')"""
+            )
+            conn.execute(
+                """INSERT INTO broadcast_posts
+                   (id, broadcast_id, group_id, channel, sent_text, status,
+                    attempts, window_start)
+                   VALUES (1, 1, 1, 'telegram', 'hola', 'QUEUED', 0,
+                           '2026-11-29')"""
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def tearDown(self):
+        config.DB_PATH = self._old_db_path
+        self._tmp.cleanup()
+
+    def test_a_requeued_post_skips_the_part_already_sent(self):
+        calls = []
+
+        class FakeSender:
+            async def send_text(self, target, text):
+                calls.append((target, text))
+                return "42"
+
+        payload = {
+            "post_id": 1,
+            "broadcast_id": 1,
+            "group_id": 1,
+        }
+        with patch.object(channels, "get_sender", return_value=FakeSender()), patch.object(
+            handlers, "_check_token_bucket", new=AsyncMock()
+        ):
+            asyncio.run(handlers.send_broadcast(payload))
+            self.assertEqual(len(calls), 1)
+
+            # Simulate a crash between the network call and record_result.
+            conn = db.connect()
+            try:
+                conn.execute(
+                    "UPDATE broadcast_posts SET status = 'QUEUED' WHERE id = 1"
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            asyncio.run(handlers.send_broadcast(payload))
+
+        self.assertEqual(len(calls), 1, "the text part was sent twice")
 
 
 class FloodWaitFallbackTests(unittest.TestCase):

@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/data_table";
 import { ConfirmDialog } from "@/components/confirm_dialog";
+import { ActionError, QueryError } from "@/components/query_error";
 import {
   Dialog,
   DialogContent,
@@ -20,7 +21,12 @@ import {
 
 export function ZonesTab() {
   const qc = useQueryClient();
-  const { data = [], isLoading } = useQuery({ queryKey: ["zones"], queryFn: listZones });
+  const {
+    data = [],
+    isLoading,
+    error: listError,
+    isError: listFailed,
+  } = useQuery({ queryKey: ["zones"], queryFn: listZones });
   const [editing, setEditing] = useState<Zone | null>(null);
   const [creating, setCreating] = useState(false);
   const [toDeactivate, setToDeactivate] = useState<Zone | null>(null);
@@ -85,12 +91,20 @@ export function ZonesTab() {
           Nueva zona
         </Button>
       </div>
-      {isLoading ? <p className="text-muted-foreground">Cargando…</p> : <DataTable columns={columns} data={data} />}
+      {listFailed ? (
+        <QueryError error={listError} prefix="No se pudieron cargar las zonas" />
+      ) : isLoading ? (
+        <p className="text-muted-foreground">Cargando…</p>
+      ) : (
+        <DataTable columns={columns} data={data} />
+      )}
+      {deactivate.isError && <ActionError error={deactivate.error} />}
 
       <ZoneForm
         open={creating || editing !== null}
         zone={editing}
         loading={save.isPending}
+        error={save.error}
         onClose={() => {
           setCreating(false);
           setEditing(null);
@@ -116,12 +130,14 @@ function ZoneForm({
   open,
   zone,
   loading,
+  error,
   onClose,
   onSave,
 }: {
   open: boolean;
   zone: Zone | null;
   loading: boolean;
+  error: unknown;
   onClose: () => void;
   onSave: (v: { name: string; active: boolean }) => void;
 }) {
@@ -153,6 +169,7 @@ function ZoneForm({
             Activa
           </label>
         </div>
+        <ActionError error={error} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={loading}>
             Cancelar

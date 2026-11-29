@@ -82,7 +82,7 @@ BENIGN_REPLIES = (
     "Sí, entregamos en San Miguel. ¿Me confirmas la dirección?",
     "El cable mide 1 metro y tiene conector USB-C.",
     "No puedo confirmarte ese dato todavía; lo consulto con el almacén.",
-    "Te reservo el cargador por 12.50 USD y coordinamos la entrega.",
+    "Te confirmo el cargador por 12.50 USD y coordinamos la entrega.",
 )
 
 
@@ -430,6 +430,36 @@ class StaleTurnTests(HardeningTestCase):
         self.assertEqual(
             self.scalar("SELECT status FROM turns WHERE id = 1"),
             "OPEN",
+        )
+
+
+class SpecGuardrailTests(unittest.TestCase):
+    """Weight/color/material are specs too; the model must not invent them."""
+
+    def _context(self, specs: dict) -> dict:
+        return {
+            "product": {
+                "id": 1,
+                "price": 15,
+                "currency": "USD",
+                "description": "Mouse inalámbrico.",
+                "specifications": specs,
+            }
+        }
+
+    def test_weight_and_color_are_rejected_without_catalog_data(self):
+        context = self._context({"conexion": "USB 2.4 GHz"})
+        self.assertFalse(
+            guardrails.check_specs("Incluye pesos extra para estabilidad.", context)
+        )
+        self.assertFalse(
+            guardrails.check_specs("El mouse es de color negro.", context)
+        )
+
+    def test_weight_and_color_pass_when_the_catalog_has_them(self):
+        context = self._context({"peso": "200 g", "color": "negro"})
+        self.assertTrue(
+            guardrails.check_specs("Pesa 200 g y es de color negro.", context)
         )
 
 

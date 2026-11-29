@@ -1,6 +1,7 @@
 """Sale state-machine steps and post-sale outcomes."""
 
 import logging
+import re
 
 from cuadra.ai import grounding, memory, offers, prompts
 from cuadra.domain import catalog, conversations, escalations as escalations_domain, sales as sales_domain
@@ -41,6 +42,27 @@ from cuadra.ai.turn.render import (
     _render_out_of_stock,
     _render_siblings,
 )
+
+# A clear refusal during data capture/confirmation stops the sale. It must not
+# match "no, mejor el otro" (a change of product), so a bare "no" is only a
+# refusal when it is the whole message.
+_SALE_DECLINE = re.compile(
+    r"\bno\s+lo\s+quiero\b|"
+    r"\bno\s+me\s+interesa\b|"
+    r"\bno\s*,?\s*gracias\b|"
+    r"\bya\s+no\b|"
+    r"\bd[eé]jalo\b|"
+    r"\bolv[ií]dalo\b|"
+    r"\bcancel(?:a|ar|lo|amos)?\b|"
+    r"\bnonono\b|"
+    r"\btranquil[oa]\b|"
+    r"^\s*no\s*[.!]*$",
+    re.IGNORECASE,
+)
+
+
+def _is_sale_decline(text: str | None) -> bool:
+    return bool(_SALE_DECLINE.search(text or ""))
 
 
 def _sale_quantity(intent, context: dict, product: dict) -> int:
@@ -633,6 +655,21 @@ def _maybe_handle_sale(
     # ya se acordó en esta venta, y solo entonces 1.
     qty = _sale_quantity(intent, context, product)
 
+    if _is_sale_decline(text) and not intent.cantidad:
+        # "No lo quiero" / "ya no me interesa" / "déjalo" in CAPTURE_DATA or
+        # CONFIRM: stop asking for data before creating or re-confirming a sale.
+        reply, generator = _fast_template(
+            conn, conversation, "sale_declined", guard, context=context
+        )
+        return {
+            "reply": reply,
+            "escalate": False,
+            "generator": generator,
+            "escalation_question": None,
+            "stage": "CLOSE",
+            "clear_product": True,
+        }
+
     existing = sales_domain.active_sale_for_conversation(conn, conversation["id"])
     if existing is not None and int(existing.get("product_id", -1)) == int(product["id"]):
         # Ya hay una venta abierta de este producto: permitir actualizar cantidad.
@@ -726,18 +763,6 @@ def _maybe_handle_sale(
             "escalation_question": None,
             "stage": "CAPTURE_DATA",
             "sale_qty": qty,
-        }
-
-    if stage == "CONFIRM" and _is_decline(text) and not intent.cantidad:
-        reply, generator = _fast_template(
-            conn, conversation, "sale_declined", guard, context=context
-        )
-        return {
-            "reply": reply,
-            "escalate": False,
-            "generator": generator,
-            "escalation_question": None,
-            "stage": "CLOSE",
         }
 
     total = round(float(product["price"]) * qty, 2)

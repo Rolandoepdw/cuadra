@@ -1658,6 +1658,7 @@ async def tcp_process(payload: dict) -> None:
                     if extraction is not None
                     else clean_answer
                 ),
+                escalation_ids=[int(escalation["id"])],
             )
 
         _mark_tcp_processed(
@@ -1733,6 +1734,43 @@ async def reindex_all_products(payload: dict) -> None:
         log.info("reindex_all_products skipped: embeddings unavailable")
 
 
+def _broadcast_part_started(conn, part: str, post_id: int) -> bool:
+    """D-07: an event marks a part as started before the network call.
+
+    If the process dies mid-send, the requeued job sees the marker and does not
+    publish that part again. The marker is cleared only when the call raises,
+    because then the failure is known and the queue may safely retry.
+    """
+    row = conn.execute(
+        """SELECT 1 FROM events
+           WHERE type = ? AND entity = 'broadcast_posts' AND entity_id = ?
+           LIMIT 1""",
+        (f"broadcast_{part}_started", post_id),
+    ).fetchone()
+    return row is not None
+
+
+def _mark_broadcast_part(conn, part: str, post_id: int) -> None:
+    events.log(
+        conn,
+        "bot",
+        f"broadcast_{part}_started",
+        entity="broadcast_posts",
+        entity_id=post_id,
+        details={"post_id": post_id, "part": part},
+    )
+    conn.commit()
+
+
+def _clear_broadcast_part(conn, part: str, post_id: int) -> None:
+    conn.execute(
+        """DELETE FROM events
+           WHERE type = ? AND entity = 'broadcast_posts' AND entity_id = ?""",
+        (f"broadcast_{part}_started", post_id),
+    )
+    conn.commit()
+
+
 async def send_broadcast(payload: dict) -> None:
     """Publish one queued campaign post in one group."""
     post_id = payload.get("post_id")
@@ -1791,14 +1829,88 @@ async def send_broadcast(payload: dict) -> None:
                 "broadcast %s: image %s missing; sending text only", broadcast_id, image_path
             )
 
+    conn = db.connect()
     try:
         if abs_image and len(text) <= 1024:
-            await sender.send_image(group["target"], abs_image, caption=text)
+            image_caption_done = _broadcast_part_started(conn, "image_caption", post_id)
+            image_done = text_done = False
         elif abs_image:
-            await sender.send_image(group["target"], abs_image, caption=None)
-            await sender.send_text(group["target"], text)
+            image_caption_done = False
+            image_done = _broadcast_part_started(conn, "image", post_id)
+            text_done = _broadcast_part_started(conn, "text", post_id)
         else:
-            await sender.send_text(group["target"], text)
+            image_caption_done = image_done = False
+            text_done = _broadcast_part_started(conn, "text", post_id)
+    finally:
+        conn.close()
+
+    try:
+        if abs_image and len(text) <= 1024:
+            if not image_caption_done:
+                conn = db.connect()
+                try:
+                    _mark_broadcast_part(conn, "image_caption", post_id)
+                finally:
+                    conn.close()
+                try:
+                    await sender.send_image(
+                        group["target"], abs_image, caption=text
+                    )
+                except Exception:
+                    conn = db.connect()
+                    try:
+                        _clear_broadcast_part(conn, "image_caption", post_id)
+                    finally:
+                        conn.close()
+                    raise
+        elif abs_image:
+            if not image_done:
+                conn = db.connect()
+                try:
+                    _mark_broadcast_part(conn, "image", post_id)
+                finally:
+                    conn.close()
+                try:
+                    await sender.send_image(
+                        group["target"], abs_image, caption=None
+                    )
+                except Exception:
+                    conn = db.connect()
+                    try:
+                        _clear_broadcast_part(conn, "image", post_id)
+                    finally:
+                        conn.close()
+                    raise
+            if not text_done:
+                conn = db.connect()
+                try:
+                    _mark_broadcast_part(conn, "text", post_id)
+                finally:
+                    conn.close()
+                try:
+                    await sender.send_text(group["target"], text)
+                except Exception:
+                    conn = db.connect()
+                    try:
+                        _clear_broadcast_part(conn, "text", post_id)
+                    finally:
+                        conn.close()
+                    raise
+        elif not text_done:
+            conn = db.connect()
+            try:
+                _mark_broadcast_part(conn, "text", post_id)
+            finally:
+                conn.close()
+            try:
+                await sender.send_text(group["target"], text)
+            except Exception:
+                conn = db.connect()
+                try:
+                    _clear_broadcast_part(conn, "text", post_id)
+                finally:
+                    conn.close()
+                raise
     except Exception as exc:  # noqa: BLE001 - classified below
         permanent = isinstance(exc, queue.PermanentJobError)
         rate_limited = isinstance(exc, queue.RateLimited)

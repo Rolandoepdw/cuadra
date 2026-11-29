@@ -628,7 +628,7 @@ class PendingOfferTests(Phase1TestCase):
             self._make_due()
             self._run_process()
         self.assertIn(
-            "reserve",
+            "confirm",
             self._rows("SELECT context_json FROM conversations")[0]["context_json"],
         )
 
@@ -670,7 +670,7 @@ class PendingOfferTests(Phase1TestCase):
         )
         offer = context.get("pending_offer")
         self.assertIsNotNone(offer)
-        self.assertEqual(offer["kind"], offers.RESERVE)
+        self.assertEqual(offer["kind"], offers.CONFIRM)
         self.assertEqual(offer["product_id"], 1)
 
     def test_offer_answers_require_a_bare_message(self):
@@ -684,7 +684,7 @@ class PendingOfferTests(Phase1TestCase):
         reserve = prompts.TEMPLATES["escalation_resolved_summary"].format(
             producto="Power Bank", respuesta="Quedan 2."
         )
-        self.assertEqual(offers.detect(reserve)["kind"], offers.RESERVE)
+        self.assertEqual(offers.detect(reserve)["kind"], offers.CONFIRM)
         self.assertIsNone(offers.detect("Ya te lo reservé."))
 
 
@@ -938,6 +938,40 @@ class ProductResolutionTests(Phase1TestCase):
         )
         self.assertIn("me falta", outbound[1]["body"])
         self.assertIn("teléfono", outbound[1]["body"])
+
+    def test_a_clear_refusal_in_capture_data_stops_the_sale(self):
+        self._first_turn(
+            llm.Intent(
+                intencion="consulta_precio", producto="Power Bank", confianza=0.95
+            )
+        )
+        conn = db.connect()
+        try:
+            stored = conversations.get_context(conn, 1)
+            stored["stage"] = "CAPTURE_DATA"
+            conversations.set_context(conn, 1, stored)
+        finally:
+            conn.close()
+
+        with patch(
+            "cuadra.ai.llm.classify_light",
+            new=AsyncMock(return_value=llm.Intent(intencion="otro", confianza=0.2)),
+        ):
+            self._ingest("no, ya no me interesa")
+            self._make_due()
+            self._run_process()
+
+        body = self._rows(
+            "SELECT body FROM messages WHERE direction = 'OUTBOUND' "
+            "ORDER BY id DESC LIMIT 1"
+        )[0]["body"]
+        self.assertIn("Sin problema", body)
+        self.assertNotIn("me falta", body)
+        context = json.loads(
+            self._rows("SELECT context_json FROM conversations")[0]["context_json"]
+        )
+        self.assertEqual(context.get("stage"), "CLOSE")
+        self.assertEqual(self._scalar("SELECT COUNT(*) FROM sales"), 0)
 
     def test_comparison_resolves_both_named_products(self):
         self._add_product(2, "Monitor LED 24", 180.0, stock=6)
@@ -1977,15 +2011,19 @@ class CatalogConversationTests(Phase1TestCase):
         )
         with patch("cuadra.ai.llm.compose", new=AsyncMock(return_value=reply)) as compose:
             self._turn(
-                "¿de qué color es?",
+                "¿viene con estuche?",
                 llm.Intent(intencion="consulta_dato", confianza=0.9),
             )
         return compose
 
     def test_an_open_product_question_uses_the_composer(self):
-        compose = self._ask_about_the_power_bank("El Power Bank viene en negro.")
+        compose = self._ask_about_the_power_bank(
+            "El Power Bank incluye un estuche de transporte."
+        )
         self.assertEqual(compose.await_count, 1)
-        self.assertEqual(self._outbound()[-1], "El Power Bank viene en negro.")
+        self.assertEqual(
+            self._outbound()[-1], "El Power Bank incluye un estuche de transporte."
+        )
 
     def test_the_composer_keeps_the_guardrails(self):
         # Un término interno invalida la respuesta: un reintento correctivo y,
@@ -2344,7 +2382,7 @@ class LogisticsZonePostSaleTests(Phase1TestCase):
         body = self._outbound()[-1]
         self.assertIn("Calle Eval 1 #2", body)
         self.assertNotIn("Power Bank", body)
-        self.assertNotIn("¿Te lo reservo?", body)
+        self.assertNotIn("¿Confirmas el pedido?", body)
 
     def test_an_answered_escalation_is_not_answered_with_the_product_card(self):
         conversation = self._conversation()
@@ -2381,7 +2419,7 @@ class LogisticsZonePostSaleTests(Phase1TestCase):
         )
         body = self._outbound()[-1]
         self.assertIn("Sí, 12 meses", body)
-        self.assertNotIn("¿Te lo reservo?", body)
+        self.assertNotIn("¿Confirmas el pedido?", body)
 
     def test_a_pending_escalation_says_it_is_still_waiting(self):
         conversation = self._conversation()

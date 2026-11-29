@@ -205,13 +205,19 @@ def open_for_product(conn, product_id: int, supplier_id: int) -> list[dict]:
     ]
 
 
-def list_escalations(conn, *, status: str | None = None, limit: int = 50) -> list[dict]:
+def list_escalations(
+    conn,
+    *,
+    status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[dict]:
     sql, args = "SELECT * FROM escalations", []
     if status:
         sql += " WHERE status = ?"
         args.append(status)
-    sql += " ORDER BY id DESC LIMIT ?"
-    args.append(limit)
+    sql += " ORDER BY id DESC LIMIT ? OFFSET ?"
+    args.extend([int(limit), int(offset)])
     return [dict(r) for r in conn.execute(sql, args)]
 
 

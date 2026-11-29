@@ -11,7 +11,15 @@ import uuid
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel, Field
 
 from cuadra import config, db
@@ -108,13 +116,20 @@ async def debug_audio(
     respond: bool = True,
     identifier: str = "debug-user",
     channel: Literal["telegram", "whatsapp"] = "telegram",
-    wait_s: float = 120,
+    wait_s: float = Query(120, ge=1, le=300),
 ) -> dict:
     _ensure_debug()
+    # A-13: an unbounded upload could fill the disk and block the process.
+    payload = await file.read(config.DEBUG_AUDIO_MAX_BYTES + 1)
+    if len(payload) > config.DEBUG_AUDIO_MAX_BYTES:
+        raise HTTPException(
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            f"audio exceeds {config.DEBUG_AUDIO_MAX_BYTES} bytes",
+        )
     suffix = Path(file.filename or "audio.ogg").suffix or ".ogg"
     name = f"{uuid.uuid4().hex}{suffix}"
     path = config.AUDIOS_DIR / name
-    path.write_bytes(await file.read())
+    path.write_bytes(payload)
 
     conn = db.connect()
     try:
@@ -179,11 +194,17 @@ def debug_conversation(conversation_id: int) -> dict:
 
 
 @router.get("/escalations")
-def debug_escalations(status: str | None = None, limit: int = 50) -> dict:
+def debug_escalations(
+    status: str | None = None,
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> dict:
     _ensure_debug()
     conn = db.connect()
     try:
-        items = escalations.list_escalations(conn, status=status, limit=limit)
+        items = escalations.list_escalations(
+            conn, status=status, limit=limit, offset=offset
+        )
     finally:
         conn.close()
     return {"escalations": items}

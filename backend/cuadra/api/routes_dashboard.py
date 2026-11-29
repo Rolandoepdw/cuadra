@@ -69,6 +69,11 @@ def _scalar(conn, sql: str, args: tuple = ()) -> float | int | None:
     return row[0] if row and row[0] is not None else None
 
 
+def _rate(numerator, denominator) -> float:
+    """Share in [0, 1]; 0 when there were no turns to divide by."""
+    return round(float(numerator or 0) / float(denominator), 4) if denominator else 0.0
+
+
 def _avg_stt_ms(conn) -> float | None:
     """Average whisper latency from today's audio_transcribed events.
 
@@ -125,7 +130,12 @@ async def summary() -> dict:
             "AND created_at >= ? AND created_at < ? AND latency_ms IS NOT NULL",
             (day_start, day_end),
         )
-        customers_total = _scalar(conn, "SELECT COUNT(*) FROM customers")
+        # A-09: merged profiles and suppliers are not "customers" in the panel.
+        customers_total = _scalar(
+            conn,
+            "SELECT COUNT(*) FROM customers "
+            "WHERE kind = 'customer' AND status <> 'MERGED'",
+        )
         products_active = _scalar(
             conn, "SELECT COUNT(*) FROM products WHERE status = 'ACTIVE'"
         )
@@ -384,6 +394,21 @@ async def metrics_summary() -> dict:
                WHERE created_at >= ? AND created_at < ? AND type = 'turn_timeout'""",
             (day_start, day_end),
         )
+        # C-11: every rate needs a denominator. A raw counter cannot tell an
+        # operator whether 2 violations in 10 turns or in 1000 turns is bad.
+        turns_today = _scalar(
+            conn,
+            """SELECT COUNT(*) FROM turns
+               WHERE created_at >= ? AND created_at < ?""",
+            (day_start, day_end),
+        )
+        fallbacks_today = _scalar(
+            conn,
+            """SELECT COUNT(*) FROM turns
+               WHERE created_at >= ? AND created_at < ?
+                 AND generator = 'fallback'""",
+            (day_start, day_end),
+        )
         top_tools = [
             {"method": row["method"], "calls": row["calls"]}
             for row in conn.execute(
@@ -409,9 +434,16 @@ async def metrics_summary() -> dict:
         "tool_calls_today": tool_calls or 0,
         "tool_errors_today": tool_errors or 0,
         "tool_calls_per_turn": round(tool_calls / tool_turns, 1) if tool_turns else 0,
+        "tool_metrics_available": str(getattr(config, "AGENT_TOOLS_MODE", "off")).lower()
+        != "off",
         "tool_cache_hits_today": tool_cache_hits or 0,
         "grounding_violations_today": grounding_violations or 0,
+        "grounding_violation_rate": _rate(grounding_violations, turns_today),
         "watchdog_timeouts_today": watchdog_timeouts or 0,
+        "watchdog_rate": _rate(watchdog_timeouts, turns_today),
+        "turns_today": turns_today or 0,
+        "fallbacks_today": fallbacks_today or 0,
+        "fallback_rate": _rate(fallbacks_today, turns_today),
         "top_tools": top_tools,
     }
 

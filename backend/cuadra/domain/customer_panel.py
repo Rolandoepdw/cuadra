@@ -1348,6 +1348,12 @@ def merge(conn, from_id: int, into_id: int, *, reason: str | None = None) -> dic
             "UPDATE customer_notes SET customer_id = ? WHERE customer_id = ?",
             (into_id, from_id),
         )
+        # B-04: the channel identity moves too. `UNIQUE(channel, identifier)` is
+        # global, so a row can never collide with the target's own address.
+        conn.execute(
+            "UPDATE customer_channels SET customer_id = ? WHERE customer_id = ?",
+            (into_id, from_id),
+        )
 
         # Contacts share a UNIQUE(kind, normalized): keep the target's row.
         for row in customers.contacts_for(conn, from_id):

@@ -71,6 +71,22 @@ export class ApiError extends Error {
   }
 }
 
+// E-03: the auth context listens for this event so a 401 closes the shell
+// instead of leaving every panel stuck on "PIN inválido".
+export const UNAUTHORIZED_EVENT = "cuadra:unauthorized";
+
+export async function checkPin(pin: string): Promise<boolean> {
+  try {
+    const res = await fetch("/api/health", {
+      cache: "no-store",
+      headers: { "X-PIN": pin },
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const pin = getPin();
@@ -82,6 +98,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, { cache: "no-store", ...init, headers });
   if (res.status === 401) {
     clearPin();
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     throw new ApiError(401, "PIN inválido o ausente");
   }
   if (!res.ok) {

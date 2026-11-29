@@ -1,6 +1,6 @@
 """Broadcast group and campaign endpoints (Hito 7)."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from cuadra import db
 from cuadra.api.auth import require_pin
@@ -40,7 +40,13 @@ def _run(fn, *args, **kwargs):
 
 
 @router.get("/broadcast-groups")
-def list_groups(channel: str | None = None, status_filter: str | None = None) -> list[dict]:
+def list_groups(
+    channel: str | None = None,
+    status_filter: str | None = Query(None, alias="status"),
+) -> list[dict]:
+    # A-05: the panel sends `?status=ACTIVE`; `status_filter` alone silently
+    # dropped the filter. The alias keeps the internal name while documenting
+    # the public query parameter.
     return _run(broadcasts.list_groups, channel=channel, status=status_filter)
 
 
@@ -69,7 +75,9 @@ def deactivate_group(group_id: int) -> dict:
 
 
 @router.get("/broadcasts")
-def list_broadcasts(status_filter: str | None = None) -> list[dict]:
+def list_broadcasts(
+    status_filter: str | None = Query(None, alias="status"),
+) -> list[dict]:
     return _run(broadcasts.list_broadcasts, status=status_filter)
 
 

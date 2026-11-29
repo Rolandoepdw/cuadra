@@ -843,7 +843,23 @@ def _manual_targets(conn, broadcast: dict) -> list[dict]:
            ORDER BY g.id""",
         (broadcast["id"], broadcast["channel"]),
     )
-    return [_group_out(r) for r in rows]
+    product = None
+    if broadcast.get("product_id"):
+        product = catalog.get_product(conn, int(broadcast["product_id"]))
+    groups = []
+    for row in rows:
+        group = _group_out(row)
+        # B-03: manual selection still obeys the anti-ban category rule.
+        if product is not None:
+            cid = product.get("category_id")
+            cats = set(group["category_ids"])
+            if cid is None:
+                if cats:
+                    continue
+            elif cats and cid not in cats:
+                continue
+        groups.append(group)
+    return groups
 
 
 def _auto_targets(conn, broadcast: dict) -> list[dict]:
@@ -884,6 +900,7 @@ def _cycle_counts(conn, broadcast_id: int, window_start: str) -> dict[int, int]:
         for r in conn.execute(
             """SELECT group_id, COUNT(*) AS total FROM broadcast_posts
                WHERE broadcast_id = ? AND sent_at >= ?
+                 AND status IN ('QUEUED', 'SENT')
                GROUP BY group_id""",
             (broadcast_id, window_start),
         )
@@ -1059,17 +1076,34 @@ def schedule_next(conn, broadcast: dict) -> str:
 
     from cuadra.ai import queue
 
-    queue.enqueue(
-        "send_broadcast",
-        {
-            "post_id": post_id,
-            "broadcast_id": broadcast_id,
-            "group_id": group["id"],
-            "text": text,
-            "image_path": image_path,
-        },
-        priority=config.PRIORITY_BROADCAST,
-    )
+    try:
+        queue.enqueue(
+            "send_broadcast",
+            {
+                "post_id": post_id,
+                "broadcast_id": broadcast_id,
+                "group_id": group["id"],
+                "text": text,
+                "image_path": image_path,
+            },
+            priority=config.PRIORITY_BROADCAST,
+        )
+    except Exception as exc:  # noqa: BLE001 - a post without a job is a leak
+        # D-07: do not leave a QUEUED post that no job will ever pick up.
+        conn.execute(
+            "UPDATE broadcast_posts SET status = 'FAILED', error = ? WHERE id = ?",
+            (f"enqueue failed: {exc}"[:500], post_id),
+        )
+        events.log(
+            conn,
+            "scheduler",
+            "broadcast_post_failed",
+            entity="broadcasts",
+            entity_id=broadcast_id,
+            details={"post_id": post_id, "group_id": group["id"], "error": str(exc)},
+        )
+        conn.commit()
+        raise
     return "queued"
 
 

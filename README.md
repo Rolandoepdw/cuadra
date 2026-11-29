@@ -187,11 +187,11 @@ cd ..
 .\start_cuadra.ps1 -Background
 ```
 
-El núcleo sirve el panel en `http://127.0.0.1:8321` (PIN por defecto `0000`;
-cámbialo en `backend/.env` antes de exponerlo en la LAN). Por defecto escucha en
-`0.0.0.0:8321`, así que también responde en `http://<ip-del-equipo>:8321`; para
-limitarlo al equipo local usa `.\start_cuadra.ps1 -BindHost 127.0.0.1`.
-Para parar: `.\stop_cuadra.ps1`.
+El núcleo sirve el panel en `http://127.0.0.1:8321` y por defecto escucha **solo
+en loopback**. Para abrirlo desde el móvil en la misma red usa
+`.\start_cuadra.ps1 -Lan`; el script rechaza exponerlo si `CUADRA_PIN` sigue en
+`0000`, así que cámbialo en `backend/.env` primero. También puedes fijar el bind
+explícitamente con `-BindHost`. Para parar: `.\stop_cuadra.ps1`.
 
 Datos de demostración:
 
@@ -211,7 +211,7 @@ Para una base de evaluación reproducible y sin datos reales, usa
 
 | Variable | Default | Para qué |
 |---|---|---|
-| `CUADRA_PIN` | `0000` | PIN del panel (cámbialo si el puerto queda en la LAN) |
+| `CUADRA_PIN` | `0000` | PIN del panel; `-Lan` exige un valor distinto de `0000` |
 | `CUADRA_TELETHON_API_ID` | — | Userbot (opcional) |
 | `CUADRA_TELETHON_API_HASH` | — | Userbot (opcional) |
 | `CUADRA_LLM_BASE_URL` | `http://127.0.0.1:8080/v1` | Endpoint de llama.cpp |
