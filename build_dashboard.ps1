@@ -17,8 +17,14 @@ if (-not (Test-Path (Join-Path $dashboard "node_modules"))) {
 }
 
 Write-Host "Compilando el dashboard (Vite)..." -ForegroundColor Cyan
+# Vite writes its chunk-size warning to stderr. With $ErrorActionPreference=Stop,
+# PowerShell turns that into a terminating error even when the build succeeds.
+# Run with Continue and decide by the exit code, like check_all.ps1 does.
+$previous = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 Push-Location $dashboard
-try { npm run build } finally { Pop-Location }
+try { npm run build } finally { Pop-Location; $ErrorActionPreference = $previous }
+if ($LASTEXITCODE -ne 0) { throw "npm run build exited $LASTEXITCODE" }
 
 $out = Join-Path $root "backend\cuadra\web_dashboard\index.html"
 if (Test-Path $out) {

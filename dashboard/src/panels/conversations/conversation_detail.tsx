@@ -49,11 +49,23 @@ const ESCALATION_STATUS_VARIANTS: Record<
   CANCELLED: "outline",
 };
 
-function Field({ label, value }: { label: string; value: ReactNode }) {
+function Field({
+  label,
+  value,
+  breakAll = false,
+}: {
+  label: string;
+  value: ReactNode;
+  breakAll?: boolean;
+}) {
   return (
-    <div className="flex justify-between gap-3">
+    <div className="flex min-w-0 justify-between gap-3">
       <span className="shrink-0 text-muted-foreground">{label}</span>
-      <span className="text-right break-words">{value ?? "—"}</span>
+      <span
+        className={`min-w-0 text-right ${breakAll ? "break-all" : "break-words"}`}
+      >
+        {value ?? "—"}
+      </span>
     </div>
   );
 }
@@ -97,7 +109,7 @@ function ContextCard({ context }: { context: Record<string, unknown> }) {
       </CardHeader>
       <CardContent className="space-y-1.5 text-sm">
         {summary && (
-          <p className="mb-2 rounded-md bg-muted/40 p-2 text-xs whitespace-pre-wrap">
+          <p className="mb-2 rounded-md bg-muted/40 p-2 text-xs whitespace-pre-wrap break-words">
             {summary}
           </p>
         )}
@@ -108,6 +120,7 @@ function ContextCard({ context }: { context: Record<string, unknown> }) {
             <Field
               key={key}
               label={key}
+              breakAll={typeof value === "object" && value !== null}
               value={
                 typeof value === "string" || typeof value === "number"
                   ? String(value)
@@ -350,7 +363,7 @@ export function ConversationDetail({
           </CardContent>
         </Card>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <CustomerCard customer={customer} />
           <ContextCard context={data.context} />
 

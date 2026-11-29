@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Play, Square, RotateCw, Cpu, Check } from "lucide-react";
+import { RefreshCw, Play, Square, RotateCw, Cpu, Check, Info } from "lucide-react";
 import { getHealth, getLlmModels, getLlmStatus, llmAction, setLlmCtx, setLlmModel } from "@/lib/api";
 import { formatBytes, formatDateTime, formatUptime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,8 @@ export function HealthPanel() {
   if (isLoading || !data) return <p className="text-muted-foreground">Cargando…</p>;
 
   const dbOk = data.database.integrity === "ok";
+  const migrations = data.database.migrations;
+  const lastMigration = migrations.length ? migrations[migrations.length - 1] : "—";
   const gpu = llm?.status.gpu ?? data.llm.gpu ?? null;
 
   return (
@@ -102,8 +104,35 @@ export function HealthPanel() {
           <CardContent className="flex flex-col items-start gap-2">
             <Badge variant={dbOk ? "success" : "destructive"}>{dbOk ? "íntegra" : "FALLO"}</Badge>
             <span className="text-sm text-muted-foreground">
-              {formatBytes(data.database.size_bytes)} · {data.database.migrations.join(", ")}
+              {formatBytes(data.database.size_bytes)} · {migrations.length} migraciones
             </span>
+            <div className="group relative w-full">
+              <button
+                type="button"
+                className="flex items-center gap-1.5 text-left text-xs text-muted-foreground"
+                aria-label="Ver todas las migraciones"
+              >
+                <span>
+                  Última: <span className="font-mono">{lastMigration}</span>
+                </span>
+                <Info className="size-3.5 shrink-0" aria-hidden="true" />
+              </button>
+              <div className="absolute left-0 top-full z-20 mt-2 hidden max-h-64 w-72 overflow-auto rounded-lg border bg-card p-3 shadow-lg group-hover:block group-focus-within:block">
+                <p className="mb-2 text-xs font-medium">
+                  Migraciones aplicadas ({migrations.length})
+                </p>
+                <ul className="space-y-1">
+                  {migrations.map((migration) => (
+                    <li
+                      key={migration}
+                      className="font-mono text-[11px] leading-5 text-muted-foreground"
+                    >
+                      {migration}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </CardContent>
         </Card>
 
