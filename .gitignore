@@ -14,6 +14,9 @@ backend/models/
 # Obsidian
 cuadra_doc/.obsidian/
 
+# Auditoría cruda (evidencia temporal; el triage vive en agent_feature_doc/17)
+cuadra_doc/audit/
+
 # Python
 __pycache__/
 *.py[cod]
