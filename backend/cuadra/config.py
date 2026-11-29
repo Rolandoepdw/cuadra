@@ -121,7 +121,7 @@ LLM_MODEL_PATH = os.environ.get("CUADRA_LLM_MODEL_PATH", "")
 LLM_HOST = os.environ.get("CUADRA_LLM_HOST", "127.0.0.1")
 LLM_PORT = int(os.environ.get("CUADRA_LLM_PORT", "8080"))
 LLM_GPU_LAYERS = int(os.environ.get("CUADRA_LLM_GPU_LAYERS", "99"))
-LLM_CTX = int(os.environ.get("CUADRA_LLM_CTX", "8192"))
+LLM_CTX = int(os.environ.get("CUADRA_LLM_CTX", "16384"))
 LLM_EXTRA_ARGS = os.environ.get("CUADRA_LLM_EXTRA_ARGS", "")
 LLM_PID_FILE = DATA_DIR / "llm_server.pid"
 LLM_LOG_FILE = LOGS_DIR / "llm.log"
@@ -130,20 +130,21 @@ LLM_LOG_FILE = LOGS_DIR / "llm.log"
 # against the explicit cap. Generation and safety margins are configurable.
 # `LLM_CTX` is the hard window the model server allocates (VRAM-bound). The
 # prompt budget is a separate, softer cap: it only decides how much of that
-# window the agent fills. Leaving it at 3200 wasted half of the 8K window the
-# laptop already pays for, so the default now uses ~6K and still leaves room
-# for the output and the safety margin. A remote/larger model only needs
-# CUADRA_LLM_CTX and this budget raised; the agent logic must not assume 4 GB.
-LLM_MAX_PROMPT_TOKENS = int(os.environ.get("CUADRA_LLM_MAX_PROMPT_TOKENS", "6000"))
+# window the agent fills. Measured on the 4 GB laptop: 16K ctx uses ~256 MiB of
+# KV cache and leaves ~227 MiB free; a cold ~10.8K-token prompt prefills in
+# ~7.7 s. The soft cap is only reached by long conversations, so normal turns
+# stay fast. A remote/larger model only needs CUADRA_LLM_CTX and this budget
+# raised; the agent logic must not assume 4 GB.
+LLM_MAX_PROMPT_TOKENS = int(os.environ.get("CUADRA_LLM_MAX_PROMPT_TOKENS", "12000"))
 LLM_MAX_OUTPUT_TOKENS = int(os.environ.get("CUADRA_LLM_MAX_OUTPUT_TOKENS", "600"))
 LLM_CONTEXT_SAFETY_TOKENS = int(
     os.environ.get("CUADRA_LLM_CONTEXT_SAFETY_TOKENS", "400")
 )
 # Prueba #4: 12 mensajes (~6 turnos) dejaban fuera el producto y los detalles
-# que el cliente ya había mencionado. Con el presupuesto de 6000 tokens caben
-# ~30 mensajes (~15 turnos) y el recorte por presupuesto sigue actuando si la
+# que el cliente ya había mencionado. Con el presupuesto de 12000 tokens caben
+# ~50 mensajes (~25 turnos) y el recorte por presupuesto sigue actuando si la
 # conversación es más larga.
-HISTORY_WINDOW = int(os.environ.get("CUADRA_HISTORY_WINDOW", "30"))
+HISTORY_WINDOW = int(os.environ.get("CUADRA_HISTORY_WINDOW", "50"))
 SUMMARY_EVERY = int(os.environ.get("CUADRA_SUMMARY_EVERY", "10"))
 
 # Memory/retrieval (doc 01 §3-4). Embeddings are optional: when `fastembed` or

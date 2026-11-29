@@ -2829,8 +2829,9 @@ class PruebaCincoTests(Phase1TestCase):
     def test_history_window_uses_the_available_context(self):
         from cuadra.ai import context as context_module
 
-        self.assertEqual(config.HISTORY_WINDOW, 30)
-        self.assertGreaterEqual(config.LLM_MAX_PROMPT_TOKENS, 6000)
+        self.assertEqual(config.HISTORY_WINDOW, 50)
+        self.assertGreaterEqual(config.LLM_MAX_PROMPT_TOKENS, 12000)
+        self.assertEqual(config.LLM_CTX, 16384)
         self.assertLessEqual(
             context_module.prompt_budget()
             + config.LLM_MAX_OUTPUT_TOKENS
