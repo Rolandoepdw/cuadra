@@ -213,6 +213,23 @@ def _fact_keys(text: str) -> list[str]:
     return keys
 
 
+def fact_question(text: str) -> tuple[str, bool] | None:
+    """The fact a memory question asks about, and whether it expects it present.
+
+    ``None`` means "not a memory question". Used by the deterministic policy so
+    "¿ya me dijiste mi dirección?" is answered from the facts, not by the
+    composer (which might drag the old product into the reply).
+    """
+    mention = _FACT_MENTION.search(text or "")
+    negation = _FACT_NEGATION.search(text or "")
+    if not mention and not negation:
+        return None
+    keys = _fact_keys(text or "")
+    if not keys:
+        return None
+    return keys[0], not bool(negation)
+
+
 def _present_facts(frame) -> set[str] | None:
     """Keys the turn's `memory.facts` read returned; None means not measurable."""
     for item in getattr(frame, "evidence", []) or []:

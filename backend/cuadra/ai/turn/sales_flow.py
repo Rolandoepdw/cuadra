@@ -2,13 +2,14 @@
 
 import logging
 
-from cuadra.ai import memory, offers, prompts
-from cuadra.domain import catalog, conversations, sales as sales_domain
+from cuadra.ai import grounding, memory, offers, prompts
+from cuadra.domain import catalog, conversations, escalations as escalations_domain, sales as sales_domain
 
 log = logging.getLogger("cuadra.sales_flow")
 
 from cuadra.ai.turn.constants import (
     _DELIVERY_COVERAGE,
+    _ESCALATION_STATUS,
     _LIST_REQUEST,
     _LOGISTICS_QUESTION,
     _POST_SALE_HINTS,
@@ -306,6 +307,85 @@ def _zone_coverage_outcome(
     }
 
 
+_MEMORY_LABELS = {
+    memory.FACT_ADDRESS: "dirección",
+    memory.FACT_CUSTOMER_NAME: "nombre",
+    memory.FACT_PHONE: "teléfono",
+    memory.FACT_ZONE: "zona",
+    memory.FACT_BUDGET: "presupuesto",
+}
+
+
+def _memory_answer_outcome(
+    conn, conversation, text: str, context: dict
+) -> dict | None:
+    """Answer "¿ya me dijiste…?" from the facts, without the old product."""
+    claim = grounding.fact_question(text or "")
+    if claim is None:
+        return None
+    key, expected_present = claim
+    value = memory.facts_map(conn, conversation["id"]).get(key)
+    label = _MEMORY_LABELS.get(key, key)
+    if value and expected_present:
+        template, kwargs = "fact_present", {"label": label, "value": value}
+    elif value and not expected_present:
+        template, kwargs = "fact_present_correct", {"label": label, "value": value}
+    elif not value and not expected_present:
+        template, kwargs = "fact_missing_confirm", {"label": label}
+    else:
+        template, kwargs = "fact_missing", {"label": label}
+    previous = str(context.get("stage") or "").upper()
+    guard = _guard_context(None, None, context)
+    reply = prompts.template_variant(template, context, **kwargs)
+    reply, generator = _safe_template(conn, conversation, reply, guard, "template")
+    return {
+        "reply": reply,
+        "escalate": False,
+        "generator": generator,
+        "escalation_question": None,
+        "stage": previous if previous in (*_SALE_STAGES, "DONE") else "DISCOVERY",
+    }
+
+
+def _escalation_status_outcome(
+    conn, conversation, text: str, product: dict | None, context: dict
+) -> dict | None:
+    """Answer "¿el proveedor ya respondió?" from the escalation, not the card."""
+    if not _ESCALATION_STATUS.search(text or ""):
+        return None
+    escalation = None
+    if product is not None:
+        escalation = escalations_domain.latest_for_product(conn, product["id"])
+    if escalation is None:
+        pending = escalations_domain.pending_for_conversation(
+            conn, conversation["id"]
+        )
+        escalation = pending[0] if pending else None
+    if escalation is None:
+        return None
+    status = str(escalation.get("status") or "")
+    answer = escalation.get("tcp_answer")
+    if status in ("ANSWERED", "RESOLVED") and answer:
+        template, kwargs = "escalation_status_answered", {"respuesta": answer}
+    elif status == "PENDING":
+        template, kwargs = "escalation_status_pending", {}
+    elif status == "TIMEOUT":
+        template, kwargs = "escalation_status_timeout", {}
+    else:
+        return None
+    previous = str(context.get("stage") or "").upper()
+    guard = _guard_context(product, None, context, product_source="text")
+    reply = prompts.template_variant(template, context, **kwargs)
+    reply, generator = _safe_template(conn, conversation, reply, guard, "template")
+    return {
+        "reply": reply,
+        "escalate": False,
+        "generator": generator,
+        "escalation_question": None,
+        "stage": previous if previous in (*_SALE_STAGES, "DONE") else "QUOTE",
+    }
+
+
 def _post_sale_outcome(
     conn, conversation, text: str, intent, product: dict | None, context: dict
 ) -> dict | None:
@@ -328,6 +408,13 @@ def _post_sale_outcome(
     if _LIST_REQUEST.search(text or "") or _STOCK_QUESTION.search(text or ""):
         # "¿Qué laptops tienes?" / "¿cuántas quedan?" are catalog questions, not
         # the order (F14, prueba #4).
+        return None
+    # L3.7.1: after a sale, only order/logistics messages get the order status.
+    # A new fact ("me llamo…") or a memory question keeps its normal route.
+    if not (
+        _POST_SALE_HINTS.search(text or "")
+        or _LOGISTICS_QUESTION.search(text or "")
+    ):
         return None
     if (
         intent.intencion in ("consulta_dato", "queja", "comparar")

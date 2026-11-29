@@ -30,7 +30,7 @@ from cuadra.ai import (
     prompts,
     queue,
 )
-from cuadra.domain import catalog, conversations, sales, settings, turns
+from cuadra.domain import catalog, conversations, escalations, sales, settings, turns
 
 
 def _past() -> str:
@@ -2280,6 +2280,140 @@ class LogisticsZonePostSaleTests(Phase1TestCase):
         finally:
             conn.close()
         self.assertEqual(zone["id"], 2)
+
+    # ------------------------------------------------ L3.7.1 context
+
+    def test_a_memory_statement_after_a_sale_is_not_the_order_status(self):
+        sale = self._sale("DELIVERED")
+        self._set_context(
+            {
+                "stage": "DONE",
+                "sale_id": sale["id"],
+                "order_code": sale["order_code"],
+                "product_id": 1,
+            }
+        )
+        self._turn(
+            "me llamo Ana Prueba, vivo en Playa, calle 1 #2, "
+            "mi teléfono es 55500001",
+            llm.Intent(intencion="otro", confianza=0.9),
+        )
+        body = self._outbound()[-1]
+        self.assertNotIn(sale["order_code"], body)
+        facts = {
+            row["fact_key"]: row["fact_value"]
+            for row in self._rows(
+                "SELECT fact_key, fact_value FROM conversation_facts "
+                "WHERE conversation_id = 1"
+            )
+        }
+        self.assertEqual(facts.get(memory.FACT_CUSTOMER_NAME), "Ana Prueba")
+        self.assertEqual(facts.get(memory.FACT_PHONE), "+53 55500001")
+        self.assertIn("calle 1 #2", facts.get(memory.FACT_ADDRESS, ""))
+        self.assertNotIn("teléfono", facts.get(memory.FACT_ADDRESS, "").lower())
+
+    def test_a_fact_question_answers_from_the_facts_without_the_old_product(self):
+        conversation = self._conversation()
+        sale = self._sale("DELIVERED")
+        conn = db.connect()
+        try:
+            memory.upsert_fact(
+                conn,
+                conversation["id"],
+                memory.FACT_ADDRESS,
+                "Calle Eval 1 #2, Playa",
+            )
+        finally:
+            conn.close()
+        self._set_context(
+            {
+                "stage": "DONE",
+                "sale_id": sale["id"],
+                "order_code": sale["order_code"],
+                "product_id": 1,
+            }
+        )
+        self._turn(
+            "¿ya me dijiste mi dirección?",
+            llm.Intent(
+                intencion="consulta_dato",
+                producto="Power Bank",
+                confianza=0.95,
+            ),
+        )
+        body = self._outbound()[-1]
+        self.assertIn("Calle Eval 1 #2", body)
+        self.assertNotIn("Power Bank", body)
+        self.assertNotIn("¿Te lo reservo?", body)
+
+    def test_an_answered_escalation_is_not_answered_with_the_product_card(self):
+        conversation = self._conversation()
+        conn = db.connect()
+        try:
+            escalation, _ = escalations.create(
+                conn,
+                conversation_id=conversation["id"],
+                supplier_id=1,
+                question="¿Tiene garantía?",
+                product_id=1,
+            )
+            escalation = escalations.set_answer(
+                conn, escalation["id"], "Sí, 12 meses."
+            )
+        finally:
+            conn.close()
+        sale = self._sale("DELIVERED")
+        self._set_context(
+            {
+                "stage": "DONE",
+                "sale_id": sale["id"],
+                "order_code": sale["order_code"],
+                "product_id": escalation["product_id"],
+            }
+        )
+        self._turn(
+            "¿el proveedor ya respondió?",
+            llm.Intent(
+                intencion="consulta_stock",
+                producto="Power Bank",
+                confianza=0.95,
+            ),
+        )
+        body = self._outbound()[-1]
+        self.assertIn("Sí, 12 meses", body)
+        self.assertNotIn("¿Te lo reservo?", body)
+
+    def test_a_pending_escalation_says_it_is_still_waiting(self):
+        conversation = self._conversation()
+        conn = db.connect()
+        try:
+            escalations.create(
+                conn,
+                conversation_id=conversation["id"],
+                supplier_id=1,
+                question="¿Tiene garantía?",
+                product_id=1,
+            )
+        finally:
+            conn.close()
+        self._set_context(
+            {
+                "stage": "DONE",
+                "sale_id": 1,
+                "order_code": "V-000001",
+                "product_id": 1,
+            }
+        )
+        self._turn(
+            "¿el proveedor ya respondió?",
+            llm.Intent(
+                intencion="consulta_stock",
+                producto="Power Bank",
+                confianza=0.95,
+            ),
+        )
+        body = self._outbound()[-1]
+        self.assertIn("Todavía no me ha respondido", body)
 
 
 class ConversationPolishTests(Phase1TestCase):

@@ -107,6 +107,22 @@ _ADDRESS_FLEXIBLE = re.compile(
     re.IGNORECASE,
 )
 _ADDRESS_REJECT = {"mi casa", "casa", "aqui", "aquí", "alla", "allá", "por ahi", "por ahí"}
+# La dirección termina cuando empieza otro dato del cliente ("mi teléfono",
+# "me llamo", un correo) o un teléfono completo. Sin esto, una frase como
+# "vivo en Playa, calle 1 #2, mi teléfono es 55500001" guardaba el teléfono
+# dentro de la dirección de entrega.
+_ADDRESS_STOP = re.compile(
+    r"\b(?:mi\s+tel[eé]fono|tel[eé]fono|celular|m[oó]vil|whatsapp|ll[aá]mame|"
+    r"mi\s+nombre|me\s+llamo|correo|email)\b",
+    re.IGNORECASE,
+)
+_PHONE_LIKE = re.compile(r"(?:\+?\s*53[\s-]?)?\d(?:[\s-]?\d){5,9}")
+
+
+def _clean_address(value: str) -> str:
+    value = _ADDRESS_STOP.split(value, 1)[0]
+    value = _PHONE_LIKE.split(value, 1)[0]
+    return value.strip(" .,;:-")
 # F10 (prueba #3): "calle 4 entre X y Y, numero 20" se guardaba sin "numero 20"
 # porque el extractor cortaba en la primera coma. Un número de casa explícito se
 # anexa a la dirección cuando esta aún no lo trae.
@@ -316,17 +332,23 @@ def _extract_address(text: str) -> str | None:
     body = text or ""
     match = _ADDRESS_LABEL.search(body)
     if match:
-        candidate = _complete_house_number(body, match, match.group(1))
+        candidate = _clean_address(
+            _complete_house_number(body, match, match.group(1))
+        )
         if _looks_like_address(candidate):
             return candidate
     match = _ADDRESS_STREET.search(body)
     if match:
-        candidate = _complete_house_number(body, match, match.group(0))
+        candidate = _clean_address(
+            _complete_house_number(body, match, match.group(0))
+        )
         if _looks_like_address(candidate):
             return candidate
     match = _ADDRESS_FLEXIBLE.search(body)
     if match:
-        candidate = _complete_house_number(body, match, match.group(0))
+        candidate = _clean_address(
+            _complete_house_number(body, match, match.group(0))
+        )
         if _looks_like_address(candidate):
             return candidate
     return None

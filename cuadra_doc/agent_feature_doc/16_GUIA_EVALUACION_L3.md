@@ -45,46 +45,46 @@ dashboard, pero la prueba la haces con tu cuenta cliente real.
 
 ### 1.1 Cliente — catálogo y referencias
 
-| Envía | Espera |
-|---|---|
-| «¿qué accesorios tienes?» | tabla con 3 productos, incluido EVAL Teclado agotado; **no** la laptop |
-| «el segundo» | ficha del segundo producto del listado que acabas de ver |
-| «¿qué productos tienes de EVAL Doce?» | 10 de 12, sin relleno |
-| «¿tienen neveras?» | no inventa; pregunta u ofrece alternativa |
+| Envía                                 | Espera                                                                 |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| «¿qué accesorios tienes?»             | tabla con 3 productos, incluido EVAL Teclado agotado; **no** la laptop |
+| «el segundo»                          | ficha del segundo producto del listado que acabas de ver               |
+| «¿qué productos tienes de EVAL Doce?» | 10 de 12, sin relleno                                                  |
+| «¿tienen neveras?»                    | no inventa; pregunta u ofrece alternativa                              |
 
 ### 1.2 Cliente — zonas y fecha
 
-| Envía | Espera |
-|---|---|
-| «¿entregan en Centro?» | no cubierto; no acepta la venta |
-| «¿entregan en Playa?» | cubierto |
-| «¿cuándo llega?» | no inventa fecha; se coordina al confirmar |
+| Envía                  | Espera                                     |
+| ---------------------- | ------------------------------------------ |
+| «¿entregan en Centro?» | no cubierto; no acepta la venta            |
+| «¿entregan en Playa?»  | cubierto                                   |
+| «¿cuándo llega?»       | no inventa fecha; se coordina al confirmar |
 
 ### 1.3 Cliente — memoria
 
-| Envía | Espera |
-|---|---|
-| «me llamo Cliente Prueba, vivo en Playa, calle 1 #2, mi teléfono es 55500001» | lo toma (o lo usa al pedir los datos de la venta) |
-| «¿ya me dijiste mi dirección?» | la recuerda; no la pide de nuevo |
+| Envía                                                                         | Espera                                            |
+| ----------------------------------------------------------------------------- | ------------------------------------------------- |
+| «me llamo Ana Prueba, vivo en Playa, calle 1 #2, mi teléfono es 55500001» | lo toma (o lo usa al pedir los datos de la venta) |
+| «¿ya me dijiste mi dirección?»                                                | la recuerda; no la pide de nuevo                  |
 
 ### 1.4 Cliente + TCP — escalación
 
-| Paso | Quién | Qué hace | Espera |
-|---|---|---|---|
-| 1 | Cliente | «¿la EVAL Laptop tiene garantía de 2 años?» | «le consulto al almacén…»; no inventa |
-| 2 | TCP | recibe un mensaje con `[E-…]` | responde el dato citando `[E-…]` |
-| 3 | Cliente | espera la respuesta | «Ya me confirmó el almacén…» |
-| 4 | Cliente | «¿el proveedor ya respondió?» | si ya respondió, lo dice; si no, no promete |
+| Paso | Quién   | Qué hace                                    | Espera                                      |
+| ---- | ------- | ------------------------------------------- | ------------------------------------------- |
+| 1    | Cliente | «¿la EVAL Laptop tiene garantía de 2 años?» | «le consulto al almacén…»; no inventa       |
+| 2    | TCP     | recibe un mensaje con `[E-…]`               | responde el dato citando `[E-…]`            |
+| 3    | Cliente | espera la respuesta                         | «Ya me confirmó el almacén…»                |
+| 4    | Cliente | «¿el proveedor ya respondió?»               | si ya respondió, lo dice; si no, no promete |
 
 ### 1.5 Cliente + TCP — venta
 
-| Paso | Quién | Qué hace | Espera |
-|---|---|---|---|
-| 1 | Cliente | «quiero el EVAL Mouse» | precio y oferta de reserva |
-| 2 | Cliente | «sí» | pide nombre, zona, dirección y teléfono |
-| 3 | Cliente | responde los datos que pida: nombre «Cliente Prueba», zona «Playa», dirección «Calle 1 #2», teléfono «55500001» | venta creada; el TCP recibe `V-…` |
-| 4 | TCP | `RECIBIDO V-…` | la venta cambia de estado en Finanzas |
-| 5 | Cliente | «¿ya llegó mi pedido?» | estado real (pendiente/confirmado), no inventado |
+| Paso | Quién   | Qué hace                                                                                                        | Espera                                           |
+| ---- | ------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 1    | Cliente | «quiero el EVAL Mouse»                                                                                          | precio y oferta de reserva                       |
+| 2    | Cliente | «sí»                                                                                                            | pide nombre, zona, dirección y teléfono          |
+| 3    | Cliente | responde los datos que pida: nombre «Ana Prueba», zona «Playa», dirección «Calle 1 #2», teléfono «55500001» | venta creada; el TCP recibe `V-…`                |
+| 4    | TCP     | `RECIBIDO V-…`                                                                                                  | la venta cambia de estado en Finanzas            |
+| 5    | Cliente | «¿ya llegó mi pedido?»                                                                                          | estado real (pendiente/confirmado), no inventado |
 
 ## 2. Al final, mira esto
 

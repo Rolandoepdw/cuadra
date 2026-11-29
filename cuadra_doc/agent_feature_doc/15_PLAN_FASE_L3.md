@@ -871,6 +871,26 @@ mide en `shadow`; solo después se enciende.
   ejecutada en esta sesión), replay de 20 conversaciones reales, revisión del
   runbook por otra persona y aprobación del dueño.
 
+### 11.4 Endurecimiento de contexto (2026-11-29)
+
+La prueba real de L3.7 mezcló bloques en una misma conversación y dejó cuatro
+casos corregidos:
+
+- `_post_sale_outcome` respondía el estado del pedido a cualquier mensaje en
+  `DONE`. Ahora solo responde si el mensaje es del pedido o de logística; un
+  dato nuevo o una pregunta de memoria sigue su ruta.
+- «¿el proveedor ya respondió?» caía en la ficha del producto. Ahora hay una
+  ruta de estado de escalación (respondida, pendiente o timeout).
+- «¿ya me dijiste mi dirección?» la respondía el compositor arrastrando el
+  producto viejo. Ahora se responde desde los hechos, sin mencionarlo.
+- La dirección guardaba el teléfono («…, mi teléfono es 55500001»). Ahora la
+  extracción corta en teléfono/nombre y el teléfono va a su propio hecho.
+
+Tests: cuatro casos en `test_turns` y uno en `test_memory_retrieval`. Suite:
+**629 tests OK**. La prueba con todos los bloques en un chat queda como prueba
+de cambio de tema; para evaluar una capacidad aislada se usa una conversación
+nueva.
+
 ---
 
 ## 12. Migraciones y datos

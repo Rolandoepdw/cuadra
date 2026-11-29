@@ -62,8 +62,10 @@ from cuadra.ai.turn.references import (
 
 from cuadra.ai.turn.sales_flow import (
     _banal_outcome,
+    _escalation_status_outcome,
     _logistics_outcome,
     _maybe_handle_sale,
+    _memory_answer_outcome,
     _offer_product,
     _offered_alternatives_outcome,
     _post_sale_outcome,
@@ -894,6 +896,18 @@ async def run_turn(conn, conversation, turn: dict) -> dict:
         # F12 (prueba #4): "gracias"/"disculpa"/"ok" reciben una respuesta banal
         # antes de la ruta post-venta; nunca repiten el pedido.
         sale_outcome = _banal_outcome(conn, conversation, text, context)
+    if sale_outcome is None:
+        # L3.7.1: una pregunta de memoria se responde desde los hechos, sin
+        # arrastrar el producto viejo al compositor.
+        sale_outcome = _memory_answer_outcome(
+            conn, conversation, text, context
+        )
+    if sale_outcome is None:
+        # L3.7.1: "¿el proveedor ya respondió?" se responde con la escalación,
+        # no con la ficha del producto.
+        sale_outcome = _escalation_status_outcome(
+            conn, conversation, text, product, context
+        )
     if sale_outcome is None:
         # F8 (prueba #3): después de la venta se habla del pedido, no de una
         # ficha nueva. Va antes de logística y zona: el estado real manda.

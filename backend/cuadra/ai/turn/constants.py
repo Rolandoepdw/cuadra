@@ -208,3 +208,13 @@ _POST_SALE_HINTS = re.compile(
     r"entreg\w*|lleg\w*|demora|tarda|cu[aá]ndo|d[oó]nde)\b",
     re.IGNORECASE,
 )
+
+# L3.4: "¿el proveedor ya respondió?" se responde con la escalación, no con la
+# ficha del producto.
+_ESCALATION_STATUS = re.compile(
+    r"\b(?:el\s+proveedor|el\s+almac[eé]n|el\s+tcp)\b[^.\n]{0,30}"
+    r"\b(?:ya\s+)?(?:respondi[oó]|contest[oó]|confirm[oó]|dijo)\b"
+    r"|\bya\s+(?:te\s+)?(?:respondi[oó]|contest[oó]|confirm[oó])\b"
+    r"|\bya\s+consultaste\b",
+    re.IGNORECASE,
+)

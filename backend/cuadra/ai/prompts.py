@@ -233,6 +233,20 @@ TEMPLATES = {
         "Sigo esperando que el almacén me confirme ese dato; te aviso "
         "en cuanto me responda."
     ),
+    # L3.3: memory questions answered deterministically from the facts.
+    "fact_present": "Sí, tengo tu {label}: {value}.",
+    "fact_present_correct": "Sí me lo dijiste: tu {label} es {value}.",
+    "fact_missing": "Todavía no me has dado tu {label}. ¿Me lo pasas?",
+    "fact_missing_confirm": "No, todavía no me lo has dicho.",
+    # L3.4: "¿el proveedor ya respondió?" without showing the product card.
+    "escalation_status_answered": "Sí, el almacén me respondió: {respuesta}.",
+    "escalation_status_pending": (
+        "Todavía no me ha respondido el almacén; te aviso en cuanto lo haga."
+    ),
+    "escalation_status_timeout": (
+        "El almacén no me respondió a tiempo; lo consulto de nuevo o te paso "
+        "con el operador."
+    ),
     "mutation_rejected": (
         "No pude confirmar ese dato con el almacén, así que no te lo doy "
         "por bueno. Si quieres, lo intento de nuevo más tarde."

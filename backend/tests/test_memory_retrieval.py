@@ -207,6 +207,18 @@ class MemoryTests(Phase2TestCase):
         self.assertEqual(profile["zona_habitual"], "San Miguel")
         self.assertEqual(profile["telefono"], "+53 71234567")
 
+    def test_the_phone_does_not_leak_into_the_address(self):
+        facts = memory.capture_facts(
+            self.conn,
+            self.conversation,
+            "me llamo Ana Prueba, vivo en Playa, calle 1 #2, "
+            "mi teléfono es 55500001",
+        )
+        self.assertEqual(facts[memory.FACT_CUSTOMER_NAME], "Ana Prueba")
+        self.assertEqual(facts[memory.FACT_PHONE], "+53 55500001")
+        self.assertIn("calle 1 #2", facts[memory.FACT_ADDRESS])
+        self.assertNotIn("teléfono", facts[memory.FACT_ADDRESS].lower())
+
     def test_phone_normalisation_rejects_short_numbers(self):
         self.assertEqual(memory.compose_phone("+53 7 123 4567"), "+53 71234567")
         self.assertEqual(memory.compose_phone("71234567"), "+53 71234567")
