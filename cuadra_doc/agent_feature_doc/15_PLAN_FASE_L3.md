@@ -1077,7 +1077,7 @@ Un corte está terminado cuando:
 - L3.0–L3.7 están commiteados; L3.7.1 (contexto de posventa,
   memoria, escalaciones y dirección) en `aea8198`; P0 de la auditoría en
   `e951158`; contexto en `ac81e2f`/`1b6127f`; P1 en `e308f88`; canal único en
-  `55638eb`; L3.8a en la rama `feat/l3-8-grounding`.
+  `55638eb`; L3.8a mergeada en `development` (`7161b7a`).
 - Suite: **653 tests OK**; `check_all.ps1` verde; dashboard recompilado.
 - `main` y `development` están en `origin`; no se hace push de la rama de
   feature hasta el merge.
