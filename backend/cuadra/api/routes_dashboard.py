@@ -396,16 +396,20 @@ async def metrics_summary() -> dict:
         )
         # C-11: every rate needs a denominator. A raw counter cannot tell an
         # operator whether 2 violations in 10 turns or in 1000 turns is bad.
+        # `turns.created_at` is ISO-8601 with timezone, not the space-separated
+        # format used by `traces`; normalize before comparing the day bounds.
         turns_today = _scalar(
             conn,
             """SELECT COUNT(*) FROM turns
-               WHERE created_at >= ? AND created_at < ?""",
+               WHERE datetime(created_at) >= datetime(?)
+                 AND datetime(created_at) < datetime(?)""",
             (day_start, day_end),
         )
         fallbacks_today = _scalar(
             conn,
             """SELECT COUNT(*) FROM turns
-               WHERE created_at >= ? AND created_at < ?
+               WHERE datetime(created_at) >= datetime(?)
+                 AND datetime(created_at) < datetime(?)
                  AND generator = 'fallback'""",
             (day_start, day_end),
         )

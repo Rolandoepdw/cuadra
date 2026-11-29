@@ -140,19 +140,27 @@ insistir:
   hasta que expire (más un jitter) y **no consume intentos** (`attempts`).
 - El cooldown es de la cuenta (`sender_state`): un castigo en un grupo detiene
   **todos** los envíos del userbot, no solo el job que falló.
-- Después de cada envío se guarda `last_action_at`; hay un gap global de 8 s
-  (`CUADRA_USERBOT_MIN_SEND_GAP_S`) entre envíos, además del intervalo del grupo.
+- Después de cada envío se guarda `last_action_at`; el ritmo real es un token
+  bucket (4 de capacidad, 1 ficha cada 1,5 s) más un piso de 1 s por chat, además
+  del intervalo del grupo. `CUADRA_USERBOT_MAX_MSG_PER_MIN/HOUR` están definidos
+  pero todavía no se aplican.
 - `PeerFloodError` bloquea la cuenta 1 h (`CUADRA_TELEGRAM_PEER_FLOOD_COOLDOWN_S`).
 - La primera resolución de un grupo guarda su `peer_id` en `broadcast_groups`:
   los envíos siguientes no vuelven a llamar `ImportChatInviteRequest`.
-- Si un job de difusión muere, su post queda `FAILED`, nunca `QUEUED` para
-  siempre.
+- Un reintento de difusión no duplica el envío: una marca por parte
+  (`image`, `text`, `image_caption`) se escribe antes de llamar a Telegram. Si
+  el proceso muere, el post se cierra como `SENT`; si el envío falla, se
+  reintenta o queda `FAILED`. Nunca queda `QUEUED` para siempre.
+- Los 5xx/timeout de Telethon se tratan como transitorios y se reintentan; solo
+  los errores de cliente (chat privado, sin permiso, invitación inválida) son
+  permanentes.
 
 Variables de entorno:
 
 | Variable | Default | Uso |
 | --- | --- | --- |
-| `CUADRA_USERBOT_MIN_SEND_GAP_S` | `8` | Gap global entre envíos |
+| `CUADRA_USERBOT_MIN_SEND_GAP_S` | `1.5` | Recarga del token bucket por cuenta |
+| `CUADRA_PER_CHAT_MIN_GAP_S` | `1.0` | Piso entre envíos al mismo chat |
 | `CUADRA_TELEGRAM_PEER_FLOOD_COOLDOWN_S` | `3600` | Bloqueo tras `PeerFloodError` |
 | `CUADRA_QUEUE_RATE_LIMIT_MAX_WAIT_S` | `86400` | Espera máxima que se respeta |
 | `CUADRA_QUEUE_RATE_LIMIT_MAX_HITS` | `20` | Rate limits antes de rendirse |

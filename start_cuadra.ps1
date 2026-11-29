@@ -122,8 +122,10 @@ try {
     Write-Host ""
     Write-Host "  Cuadra arrancando..." -ForegroundColor Cyan
     Write-Host "  Laptop:  http://127.0.0.1:$Port" -ForegroundColor Green
-    if ($lanIp) {
+    if ($lanIp -and -not $isLoopback) {
         Write-Host "  Móvil:   http://${lanIp}:$Port   (misma red, PIN)" -ForegroundColor Green
+    } else {
+        Write-Host "  Móvil:   usa -Lan para abrirlo desde el teléfono" -ForegroundColor DarkGray
     }
     Write-Host ""
 
