@@ -378,6 +378,8 @@ medido (16K / 12000 / 50), P1 de medición y canal único (Bot API fuera, `55638
 - **C-09:** saludo sin «asistente» + guardrail de persona.
 - **C-13:** una sola captura de hechos por turno y el producto viejo se limpia
   cuando el turno no resuelve producto.
+- **Arranque:** el userbot se inicia antes de la cola y la venta “pendiente”
+  del seed queda en `PENDING_APPROVAL`, así no se auto-despacha al arrancar.
 - Suite: **653 tests OK**.
 
 **Siguiente:** L3.8b (C-07 contrato de tools, C-08 timeout real, C-11 tasas con

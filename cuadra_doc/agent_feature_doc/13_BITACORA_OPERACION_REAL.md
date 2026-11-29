@@ -1594,7 +1594,7 @@ commits. Resumen de lo ejecutado:
 | P0 auditoría | `e951158` | `/media`, ledger, FloodWait, `--reset`, PIN y deep links |
 | P1 medición | `e308f88` | `must_not_call`, ISO, NLU ligero 61/61 y fugas en todos los casos |
 | Canal único | `55638eb` | Bot API/`aiogram` fuera; migración `025` a userbot + operador |
-| L3.8a | `7161b7a` (development) | evidencia antes de componer, `on` que bloquea, negaciones, PII y listado |
+| L3.8a | `development` | evidencia antes de componer, `on` que bloquea, negaciones, PII, listado y arranque userbot→cola |
 
 **Verificación:** 653 tests OK; `check_all.ps1` verde; dashboard
 recompilado con `base: "/"`.

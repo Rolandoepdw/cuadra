@@ -240,7 +240,14 @@ def _conversation(conn, customer_id: int) -> dict:
     )
 
 
-def _sale(conn, *, conversation_id: int, customer_id: int, product: dict) -> dict:
+def _sale(
+    conn,
+    *,
+    conversation_id: int,
+    customer_id: int,
+    product: dict,
+    mode: str = "autonomous",
+) -> dict:
     return sales.create_sale(
         conn,
         conversation_id=conversation_id,
@@ -251,7 +258,7 @@ def _sale(conn, *, conversation_id: int, customer_id: int, product: dict) -> dic
         delivery_zone="Playa",
         delivery_address="Calle Eval 1 #2, Playa",
         customer_phone="55500001",
-        mode="autonomous",
+        mode=mode,
     )
 
 
@@ -442,6 +449,9 @@ def seed(
             conversation_id=conv_main["id"],
             customer_id=main["id"],
             product=products["EVAL Laptop"],
+            # PENDING_APPROVAL: a PENDING_DISPATCH fixture would be re-armed
+            # and sent to the TCP on the next core start.
+            mode="assisted",
         )
         dispatched = _sale(
             conn,

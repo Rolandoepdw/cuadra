@@ -105,6 +105,9 @@ async def lifespan(app: FastAPI):
         log.warning("re-armed %s abandoned customer turn(s)", recovered_turns)
     handlers.register()
     _warn_suppliers_without_peer()
+    # Start the channel before the queue: startup recovery may enqueue a sale
+    # dispatch, and it must not run while the userbot is still disconnected.
+    await telegram_user.start()
     rearmed = handlers.recover_pending_dispatches()
     if rearmed:
         log.warning("re-armed %s pending sale dispatch(es)", rearmed)
@@ -121,7 +124,6 @@ async def lifespan(app: FastAPI):
     except Exception:  # noqa: BLE001 - retrieval must never block startup
         log.exception("could not queue the initial product reindex")
     scheduler_broadcasts.start()
-    await telegram_user.start()
 
     # Bring up the local llama.cpp server in the background so the API is
     # available immediately while the model loads (the queue retries meanwhile).

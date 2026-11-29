@@ -1088,7 +1088,8 @@ Un corte está terminado cuando:
 1. **Canal único (hecho):** Bot API, token, `aiogram`, tests y guía retirados;
    migración `025` deja todo en `userbot` + operador humano.
 2. **L3.8a (hecho):** evidencia antes de componer, `on` que reintenta/bloquea,
-   negaciones ligadas, PII en `traces`, listado y hechos corregidos.
+   negaciones ligadas, PII en `traces`, listado y hechos corregidos; el arranque
+   inicia el userbot antes de la cola y la venta seed pendiente no se despacha sola.
 3. **L3.8b:** contrato de tools (`output_model`, `redact`, TTL), timeout real y
    tasas con denominador.
 4. **Cierre:** carga con el modelo, replay de 20 conversaciones, revisión del
