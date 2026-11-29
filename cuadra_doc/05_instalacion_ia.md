@@ -246,7 +246,6 @@ backend/data/
 | `CUADRA_WHISPER_MODEL`      | `small`                             | STT                                    |
 | `CUADRA_WHISPER_LANGUAGE`   | vacío (auto)                        | `es` para fijar español                |
 | `CUADRA_WHISPER_THREADS`    | `4`                                 | Hilos CPU de Whisper                   |
-| `CUADRA_TELEGRAM_TOKEN`     | vacío (modo dummy)                  | Token del bot de Telegram              |
 | `CUADRA_TYPING_DELAY_MIN` / `_MAX` | `0` / `0`                     | Delay humano al responder (s); desactivado por defecto |
 | `CUADRA_BUSINESS_START_HOUR` / `_END_HOUR` | `8` / `21`             | Horario simulado (America/Havana)      |
 | `CUADRA_OUT_OF_HOURS_DELAY_MIN` / `_MAX` | `0` / `0`             | Delay fuera de horario (s); desactivado por defecto |

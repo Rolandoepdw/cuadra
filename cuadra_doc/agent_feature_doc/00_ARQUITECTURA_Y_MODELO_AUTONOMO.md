@@ -87,8 +87,8 @@ la propuesta la refuerza, no la reescribe.
 ### 3.1 Normalización de entrada
 
 ```text
-Telegram polling (aiogram) ─┐
-Telegram userbot (Telethon) ─┼─► channels/* ─► ai/ingest.py ─► turns (SQLite)
+Telegram userbot (Telethon) ─┐
+WhatsApp Fase 2 ────────────┼─► channels/* ─► ai/ingest.py ─► turns (SQLite)
 WhatsApp Fase 2 ────────────┘                         │
                                                       ▼
                                             ai/orchestrator.py

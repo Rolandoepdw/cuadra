@@ -98,7 +98,7 @@ capacidad y un validador de afirmaciones.
 La tabla siguiente es el **diagnóstico previo a L3.0** (histórico). El estado
 actual: `ai/pipeline.py` es una fachada de 116 líneas, `_decide` vive en
 `ai/turn/policy.py`, el orquestador en `ai/orchestrator.py`, y la suite tiene
-644 tests.
+643 tests.
 
 | Hecho del código (pre-L3.0) | Consecuencia |
 |---|---|
@@ -514,7 +514,7 @@ guardrails actuales siguen corriendo; el grounding se suma, no los reemplaza.
 - 12 casos de redacción (`tests/golden/compose.jsonl`).
 - 3 productos de apoyo (`tests/golden/products.json`; son 35 líneas de JSON).
 - Golden de tools (6), grounding (15) y referencias (8).
-- Suite completa: **644 tests OK**; `check_all.ps1 -SkipBuild` verde.
+- Suite completa: **643 tests OK**; `check_all.ps1 -SkipBuild` verde.
 
 ### 9.2 Lo que falta medir
 

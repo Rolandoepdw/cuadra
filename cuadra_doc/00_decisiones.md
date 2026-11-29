@@ -27,7 +27,7 @@ Documento fuente de verdad. Todo lo que se decida posteriormente debe alinearse 
 | Componente | Elección | Nota |
 |---|---|---|
 | Orquestador | **Servicio único Python (FastAPI + asyncio)** | **n8n eliminado** — ahorra ~350 MB RAM, Postgres y workflows frágiles para máquina de estados |
-| Canal Fase 1 | **Telegram** (aiogram, **polling**) | Polling evita webhooks/TLS/IP pública — encaja con hotspot |
+| Canal Fase 1 | **Telegram userbot** (Telethon, `userbot`) | Un solo canal: Telegram no permite el uso de Bot API que necesita Cuadra (grupos/admin) |
 | Canal Fase 2 | WhatsApp vía adaptador propio (evaluar Evolution API nativo vs whatsapp-web.js **sin Docker** en Windows) | Decisión pendiente al inicio de Fase 2 |
 | LLM | **llama.cpp propio** (server gestionado por Cuadra) + modelo GGUF instalado en GPU | Cuadra arranca/para su `llama-server` (concurrencia 1, `-ngl 99`, `-c 16384`); el modelo es seleccionable en caliente. Selección en `06_bakeoff_modelos.md` |
 | STT | faster-whisper **`small` int8**, CPU, 4 hilos (default; validar con 10 audios reales) | Preserva VRAM para el LLM. `large` descartado en CPU (minutos por audio). `initial_prompt` con nombres del catálogo para mejorar marcas/números. Ver `01_arquitectura.md` §6 |
@@ -59,7 +59,7 @@ Documento fuente de verdad. Todo lo que se decida posteriormente debe alinearse 
 3. **Calentamiento** de línea nueva: primera semana solo conversaciones reales, pocas salientes.
 4. **Sesión estable:** una sola IP/dispositivo; no reescanear el QR seguido.
 5. **Spintax** obligatorio en difusiones (no en 1:1). Intervalo configurable por grupo/estrategia en **segundos** (default 300–1200 s). Recurrencia: cada campaña se publica `repeat_passes` veces por grupo dentro de un ciclo de `repeat_window_days` días; al completar el ciclo se reinicia.
-6. **Telegram (Telethon y Bot API):** `FloodWait`/`SlowModeWait` y `RetryAfter` se tratan como fallo transitorio con backoff (sin dormir al worker); tope configurable por grupo (default 20 posts/día, ajustable en Estrategia); respetar reglas de cada grupo. Aplica también a difusiones, no solo a 1:1.
+6. **Telegram (Telethon):** `FloodWait`/`SlowModeWait` y `PeerFlood` se tratan como fallo transitorio con backoff (sin dormir al worker); tope configurable por grupo (default 20 posts/día, ajustable en Estrategia); respetar reglas de cada grupo. Aplica también a difusiones, no solo a 1:1.
 7. Nada de links acortados; tono de marca (precio claro, sin spam) también es anti-ban.
 
 ## 6. Fases
@@ -89,7 +89,7 @@ Los **adaptadores de canal** se diseñan desde Fase 1 con la interfaz pensada pa
 - El registro de grupos es **canal-agnóstico** (telegram/whatsapp): el mismo panel servirá en Fase 2 sin cambios.
 - **Los grupos no se eliminan:** igual que los TCP, se **desactivan** (`status = 'PAUSED'`) desde el botón de basura o desmarcando el check «Activo» del formulario. Desactivar conserva enlaces a campañas, posts e historial; `status = 'BLOCKED'` queda como lista negra explícita.
 
-- **Identidad de envío por grupo (`broadcast_groups.sender`):** default `userbot` (Telethon); `bot` (Bot API) queda inactivo para difusiones y solo se conserva para el futuro. El userbot cubre grupos que rechazan bots. Es una cuenta normal: automatizarla viola los ToS de Telegram, así que riesgo de ban, `FloodWait` y reglas de cada grupo son parte del costo operativo. El userbot también **atiende los 1:1 que entran por esa cuenta**: `conversations.identity` registra por cuál cuenta entró cada chat y la respuesta sale por la misma (`bot` para los chats del bot, `userbot` para los del userbot), evitando respuestas duplicadas. `operator` no es identidad de difusión: es el humano que interviene en un chat 1:1.
+- **Identidad de envío:** el **userbot** (Telethon) es el único canal y la identidad de difusiones y 1:1. Cubre grupos que rechazan bots. Es una cuenta normal: automatizarla viola los ToS de Telegram, así que riesgo de ban, `FloodWait` y reglas de cada grupo son parte del costo operativo. El userbot **atiende los 1:1 que entran por esa cuenta** y responde por la misma. `operator` no es identidad de difusión: es el humano que interviene en un chat 1:1 cuando el userbot cae o no puede responder.
 - **Sin comunidades:** las comunidades de Telegram no son destinos publicables; no se modelan. Solo se registran grupos y canales.
 - **Zonas del grupo (`zones` + `group_zones`):** catálogo de zonas con CRUD en el dashboard (Catálogo → Zonas) y relación M:N con los grupos, igual que las categorías. `suppliers.delivery_zone` (texto del TCP) sigue alimentando el token `{zona}`; el cruce de cobertura y el scoring multi-zona quedan para Fase 2.
 
@@ -105,7 +105,7 @@ Los **adaptadores de canal** se diseñan desde Fase 1 con la interfaz pensada pa
 ## 8. Restricciones de ingeniería
 
 - Un solo proceso Python para lógica de negocio, colas, scheduler y API del dashboard.
-- Dependencias mínimas del backend: `fastapi`, `uvicorn`, `aiogram`, `faster-whisper`, `httpx`, `APScheduler`, `telethon` (userbot), `python-multipart` (subidas) y `fastembed` (capa semántica), (+ `pillow` para imágenes).
+- Dependencias mínimas del backend: `fastapi`, `uvicorn`, `faster-whisper`, `httpx`, `APScheduler`, `telethon` (userbot), `python-multipart` (subidas) y `fastembed` (capa semántica), (+ `pillow` para imágenes).
 - Dashboard (React/Vite) solo en `dashboard/`; el backend nunca depende de él en runtime (solo sirve su build estático).
 - Preferir soluciones nativas de Windows sobre Docker/WSL2 en todo lo posible.
 - **Ventana de contexto del LLM gestionada por el backend** (no "todo el historial"): últimos ~50 mensajes + resumen rodante + contexto estructurado del producto en JSON. El presupuesto blando es `CUADRA_LLM_MAX_PROMPT_TOKENS` (12000 por defecto) dentro de la ventana dura `CUADRA_LLM_CTX` (16384). No son un límite permanente de 4 GB: un modelo local más grande o uno remoto solo sube ambos valores. Ver `01_arquitectura.md` §6.1.
@@ -229,8 +229,10 @@ producto en lugar del listado. Estas reglas fijan **cuándo se habla de entrega*
   (Telethon). El **operador humano** sigue existiendo como respaldo: si el
   userbot cae, no entiende o hay un problema grave, el dueño interviene y
   escribe él mismo. Los mensajes manuales se registran como `operator`.
-  *Estado:* decisión tomada; la eliminación del Bot API en código, token,
-  tests y docs es un corte pendiente ("canal único").
+  *Estado:* implementado (2026-11-29): se eliminaron `channels/telegram.py`,
+  `CUADRA_TELEGRAM_TOKEN`, `CUADRA_TELEGRAM_ENABLED`, la dependencia `aiogram`
+  y los tests del bot; la migración `025_single_userbot.sql` reescribe
+  conversaciones y grupos a `userbot`.
 - **Modelos remotos y contexto.** La operación puede usar modelos free de la
   suscripción OpenCode Go (OpenAI-compatible), con ventanas de 200K a 1M
   tokens y la concurrencia (`-np`) que permita cada proveedor. La laptop de

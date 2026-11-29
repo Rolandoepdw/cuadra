@@ -1593,7 +1593,7 @@ commits. Resumen de lo ejecutado:
 | L3.7.1 | `aea8198` | posventa selectivo, memoria, escalación, dirección y resumen |
 | P0 auditoría | `e951158` | `/media`, ledger, FloodWait, `--reset`, PIN y deep links |
 
-**Verificación:** 644 tests OK; `check_all.ps1 -SkipBuild` verde; dashboard
+**Verificación:** 643 tests OK; `check_all.ps1 -SkipBuild` verde; dashboard
 recompilado con `base: "/"`.
 
 **Pendiente:** L3.5 (conocimiento) diferido; L3.8 mínimo (evidencia en el

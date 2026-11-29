@@ -11,7 +11,7 @@
 
 <p align="center">
   <img alt="L3.7" src="https://img.shields.io/badge/L3.7-endurecimiento-10E0A0?style=for-the-badge&labelColor=101828">
-  <img alt="644 tests" src="https://img.shields.io/badge/tests-644-10E0A0?style=for-the-badge&labelColor=101828">
+  <img alt="643 tests" src="https://img.shields.io/badge/tests-643-10E0A0?style=for-the-badge&labelColor=101828">
   <img alt="offline" src="https://img.shields.io/badge/offline-100%25-10E0A0?style=for-the-badge&labelColor=101828">
 </p>
 
@@ -26,7 +26,7 @@
 
 > [!NOTE]
 > **Cuadra** es un agente de ventas para Telegram pensado para operar en un solo
-> equipo Windows, sin nube y sin costo por token. El bot conversa, consulta el
+> equipo Windows, sin nube y sin costo por token. El agente conversa, consulta el
 > catálogo, cotiza, reserva y despacha el pedido al proveedor (TCP). El operador
 > cierra el pago y cobra la comisión.
 
@@ -55,7 +55,6 @@ flowchart LR
     T([TCP / proveedor])
 
     subgraph Nucleo["cuadra-core - Python"]
-        BOT[Bot API<br/>aiogram]
         USER[Userbot<br/>Telethon]
         ORQ[Orquestador<br/>del turno]
         POL[Politica<br/>determinista]
@@ -71,9 +70,8 @@ flowchart LR
     LLM[LLM local<br/>llama.cpp]
     PANEL[Dashboard<br/>React]
 
-    C <--> BOT
+    C <--> USER
     T <--> USER
-    BOT --> ORQ
     USER --> ORQ
     ORQ --> POL
     ORQ --> GRD
@@ -143,12 +141,12 @@ Los colores salen del logo: verde menta sobre azul noche.
 
 | Capa | Tecnología |
 |---|---|
-| Canal | `aiogram` (Bot API) + `Telethon` (userbot) |
+| Canal | `Telethon` (userbot) + operador humano |
 | Núcleo | Python 3.13, FastAPI, APScheduler |
 | Datos | SQLite, FTS5 y embeddings opcionales con FastEmbed |
 | Agente | Orquestador propio, política determinista y LLM local (llama.cpp / GGUF) |
 | Panel | React 19, TypeScript, Vite 6 y Tailwind 4 |
-| Pruebas | `unittest` (644) y `tsc` |
+| Pruebas | `unittest` (643) y `tsc` |
 
 ## Estructura del repositorio
 
@@ -159,9 +157,9 @@ cuadra/
 │   │   ├── ai/            # orquestador, política, tools, grounding
 │   │   ├── domain/        # catálogo, ventas, clientes, finanzas
 │   │   ├── api/           # FastAPI + panel
-│   │   └── channels/      # Telegram bot + userbot
+│   │   └── channels/      # userbot Telethon + operador
 │   ├── migrations/        # SQL aditivo (024 = multi-categoría)
-│   ├── tests/             # 644 tests
+│   ├── tests/             # 643 tests
 │   └── scripts/           # seeds, replay y laboratorio
 ├── dashboard/             # React + Vite
 ├── cuadra_doc/            # visión, planes, runbook y bitácoras
@@ -173,7 +171,7 @@ cuadra/
 ## Puesta en marcha
 
 **Requisitos:** Windows 10/11, Python 3.13, Node.js 20+ y, opcionalmente,
-`llama.cpp` con un modelo GGUF. Sin modelo, el bot sigue respondiendo por la ruta
+`llama.cpp` con un modelo GGUF. Sin modelo, el agente sigue respondiendo por la ruta
 determinista y FTS5.
 
 ```powershell
@@ -213,8 +211,6 @@ Para una base de evaluación reproducible y sin datos reales, usa
 
 | Variable | Default | Para qué |
 |---|---|---|
-| `CUADRA_TELEGRAM_TOKEN` | — | Token del bot de Telegram |
-| `CUADRA_TELEGRAM_ENABLED` | `1` | `0` = modo dummy, sin red |
 | `CUADRA_PIN` | `0000` | PIN del panel (cámbialo si el puerto queda en la LAN) |
 | `CUADRA_TELETHON_API_ID` | — | Userbot (opcional) |
 | `CUADRA_TELETHON_API_HASH` | — | Userbot (opcional) |

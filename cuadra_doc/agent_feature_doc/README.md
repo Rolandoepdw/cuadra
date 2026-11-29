@@ -219,7 +219,7 @@ grounding y referencias, `scripts/eval_agent.py` (`offline`/`all`), tarjeta
 «Herramientas» en Métricas y runbook §10. Medición 2026-11-29 con el prompt real:
 tools **100 % en 6 casos y 0 violaciones**, grounding 15/15, referencias 8/8,
 NLU **61/61 con `NLU_TASK_LIGHT`** y composición sin fugas en los 12 casos. La
-suite queda en **644 tests**. Pendiente: prueba de carga con el modelo, replay de
+suite queda en **643 tests**. Pendiente: prueba de carga con el modelo, replay de
 20 conversaciones reales y revisión del runbook por otra persona.
 
 **L3.7.1** (`aea8198`) endureció el contexto de posventa, la memoria, las

@@ -18,7 +18,7 @@ tags: [arquitectura, backend, colas, dashboard, windows]
 │  ┌──────────────────────────────────────────────────────────────┐
 │  │  cuadra-core  (un solo proceso Python: FastAPI + asyncio)    │
 │  │                                                              │
-│  │   Telegram (aiogram, polling) ◄──────────┐                   │
+│  │   Telegram userbot (Telethon) ◄──────────┐                   │
 │  │   API Dashboard (REST + PIN) ◄───────────┤                   │
 │  │   Scheduler broadcasts (APScheduler) ◄───┤   entradas        │
 │  │                                          ▼                   │
@@ -66,7 +66,8 @@ cuadra/
 │   │   ├── channels/
 │   │   │   ├── __init__.py       # registry de adaptadores (get_adapter)
 │   │   │   ├── base.py           # interfaz Channel (Protocol)
-│   │   │   └── telegram.py       # aiogram: polling (entrada) + send_* (salida)
+│   │   │   ├── telegram_user.py  # Telethon: entrada 1:1 + salida/difusiones
+│   │   │   └── rate_limit.py     # token bucket y cooldown por cuenta
 │   │   ├── ai/
 │   │   │   ├── queue.py          # worker persistente + prioridades (PermanentJobError)
 │   │   │   ├── handlers.py       # generate_reply, transcribe_audio, send_message,
@@ -130,7 +131,7 @@ Los mensajes entrantes se normalizan a un evento interno (`channel`, `identifier
 `type`, `body_or_path`, `sender`) — del cual cuelga todo el pipeline de negocio.
 **Fase 2 = implementar `channels/whatsapp.py` y registrarla; nada más.**
 
-- `channels/telegram_user.py` (Telethon) es un adaptador de **salida** para difusiones: `get_sender('bot'|'userbot')` elige la identidad de cada grupo (default `userbot`; `bot` inactivo). La sesión se crea una vez con `backend/scripts/telegram_login.py` y se guarda en `data/` (gitignored). Solo grupos/canales son destinos; las comunidades no se modelan.
+- `channels/telegram_user.py` (Telethon) es el **único** adaptador de Telegram: entrada de 1:1 (clientes y TCP) y salida de difusiones. `get_sender('userbot')` devuelve ese adaptador; ya no existe `bot`. La sesión se crea una vez con `backend/scripts/telegram_login.py` y se guarda en `data/` (gitignored). Solo grupos/canales son destinos; las comunidades no se modelan.
 - `api/routes_broadcasts.py` expone grupos, campañas, `send-now`, `reevaluate` y el log de envíos. `reevaluate` re-evalúa las campañas activas ignorando su `next_send_at`: si hay cupo en algún grupo dentro del ciclo actual publica ya (limpia la fecha futura); si no, la vuelve a estacionar. Es manual (botón **Reevaluar** en Difusiones); no hay auto-despertar al arrancar.
 
 ## 4. Pipeline de un mensaje entrante (cliente)
@@ -177,13 +178,12 @@ El username es mutable: se puede renombrar o liberar. Cuando un remitente conoci
 escribe con un `@usuario` que coincide con un TCP sin peer guardado, `ingest` aprende
 el id numérico y lo persiste (`supplier_peer_resolved`). Si el peer ya existe y el
 remitente es otro, **no** se rutea como TCP y se emite `supplier_peer_mismatch` (el
-handle pudo cambiar de dueño). El bot atiende solo chats privados; los grupos se
-descartan en `channels/telegram.py`.
+handle pudo cambiar de dueño). El userbot atiende solo chats privados entrantes; los grupos se usan para difusión saliente, no como clientes.
 
 ## 5. Concurrencia y colas (punto crítico)
 
 - **Una sola cola FIFO persistente** (`jobs` en SQLite): sobrevive a apagones; al arrancar se reanudan pendientes.
-- **Instancia única obligatoria:** dos cores harían `getUpdates` del mismo bot y Telegram entrega cada update a una sola conexión (mensajes perdidos al azar). `cuadra/instance.py` toma un lock (`data/cuadra.lock`) al arrancar y aborta el segundo core; los locks obsoletos se reclaman solos. El polling de aiogram **debe** programarse con `asyncio.create_task` o no hace long-poll real.
+- **Instancia única obligatoria:** dos cores abrirían dos sesiones del mismo userbot y Telegram reparte los updates entre conexiones (mensajes perdidos o duplicados). `cuadra/instance.py` toma un lock (`data/cuadra.lock`) al arrancar y aborta el segundo core; los locks obsoletos se reclaman solos.
 - **Worker de IA con concurrencia 1 en GPU** (`-np 1` en el server llama.cpp): mientras un prompt corre, los demás esperan en la cola. Con 2–4 usuarios el sentimiento sigue siendo humano.
 - **Whisper corre en `run_in_executor`** (4 hilos CPU, no bloquea el event loop). Máximo 1 transcripción a la vez para no pelear por CPU con el LLM.
 - **Prioridades:** respuestas a clientes (10) > consultas a TCP (50) > difusiones (100).
@@ -200,7 +200,7 @@ descartan en `channels/telegram.py`.
   El cooldown y el último envío viven en `sender_state` (SQLite) y sobreviven reinicios; el token bucket vive en RAM y arranca lleno al reiniciar. `GET /api/health` expone un snapshot (`pacing`) con `reason` (`ready`/`gap`/`cooldown`), `wait_s` y `next_action_at`.
 - **Admisión, no estampida:** el scheduler pregunta al gobernador antes de crear un post: si el userbot está en gap/cooldown o ya hay un `send_broadcast` `PENDING`/`IN_PROGRESS`, no encola. MVP: **un solo broadcast en vuelo**. La cola tampoco reclama `send_broadcast` mientras el emisor esté ocupado; las respuestas a clientes y TCP siguen fluyendo. Así no compiten ~13 jobs por una ranura cada 1.5 s (bucket de 4 tokens).
 - **Esperar no es fallar:** una espera local aparca el job (`PENDING`, `next_retry_at`) sin consumir `attempts` ni `rate_limit_hits` y sin emitir `job_rate_limited` ni `broadcast_post_failed`. Solo `FloodWait`/`PeerFlood` reales cuentan para `QUEUE_RATE_LIMIT_MAX_HITS`; los chequeos previos (`_guard_account`) y `SlowModeWait` no consumen ese presupuesto.
-- **Rate limits de canal:** `FloodWait`/`PeerFlood` (Telethon) y `RetryAfter` (Bot API) se convierten en error transitorio y el worker aplica backoff; no se duerme dentro del handler para no bloquear respuestas a clientes. Aplica también a difusiones. Al agotar el presupuesto de hits el job falla y `record_result` marca el post como `FAILED`. Pendiente conocido: el adaptador del Bot API aún no conserva el `retry_after` exacto (ver D-04 en la auditoría); el userbot sí lo hace.
+- **Rate limits de canal:** `FloodWait`/`PeerFlood` y `SlowModeWait` (Telethon) se convierten en error transitorio y el worker aplica backoff; no se duerme dentro del handler para no bloquear respuestas a clientes. Aplica también a difusiones. Al agotar el presupuesto de hits el job falla y `record_result` marca el post como `FAILED`.
 
 ## 6. llama.cpp y Whisper — configuración operativa
 

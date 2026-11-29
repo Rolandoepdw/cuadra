@@ -39,9 +39,9 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
   **86 MEDIA**. Este triage sí los incluye (leídos de A–H).
 - **~156 problemas únicos**: hay 14 entradas duplicadas entre áreas (por
   ejemplo `A-06 = F-05 = G-02`, `C-05 = G-01`, `C-20 = D-16`).
-- **13 críticos**: 1 ya corregido (`E-01`), 1 redefinido por decisión de producto
-  (`D-02`: se elimina el Bot API), 1 de arquitectura diferida (`C-01`) y 10
-  abiertos.
+- **13 críticos**: A-01, B-01, D-01, E-02, H-01, H-02 y H-03 corregidos; E-01
+  ya lo estaba; D-02 redefinido y ejecutado (Bot API fuera); F-01 corregido en
+  doc. Quedan C-01 (diferido), C-02 y G-01 (=C-05, L3.8).
 - La auditoría es **estática** salvo los críticos que el padre ejecutó
   (`K_verification.md`). Los hallazgos de modelo, latencia y UI no se
   re-ejecutaron aquí; se clasifican por evidencia de código y se marcan como
@@ -174,7 +174,7 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
 | ID | Sev | Veredicto | Acción |
 |---|---|---|---|
 | D-01 | CRITICAL | BUG | Re-lanzar `FloodWait`/`SlowMode` antes del fallback Markdown; persistir cooldown. |
-| D-02 | CRITICAL | DEC | **Bot API fuera:** Telegram no permite el uso que necesitamos (grupos/admin). Queda solo el userbot (Telethon) + el operador humano cuando el userbot cae o no puede responder. Eliminar `channels/telegram.py`, el token y los tests/docs del bot; no reescribir identidad por debug. |
+| D-02 | CRITICAL | DEC | **Hecho:** Bot API eliminado (código, token, `aiogram`, tests y guía); migración `025` deja conversaciones y grupos en `userbot` + operador humano. |
 | D-03 | ALTA | DEC | Decidir si el TCP habla siempre por userbot (documentarlo) o respetar `conversation.identity`. |
 | D-04 | ALTA | BUG | Conservar `retry_after` en `RateLimited`/`available_at` del bot. |
 | D-05 | ALTA | BUG | `telegram_logout`: no duplicar `.session` si ya está. |
@@ -234,7 +234,7 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
 | F-12 | MEDIA | DOC | `02_modelo_datos`: 24 migraciones, no 001–010. |
 | F-13 | MEDIA | DOC | Mapa de módulos: routers y `ai/orchestrator`, `ai/turn/*`. |
 | F-14 | MEDIA | DOC | `09_seed_demo_data`: 41 productos / 33 difusiones / 16 zonas. |
-| F-15 | MEDIA | DOC | `07_telegram_bot`: `telegram_id` es `@usuario`; el numérico es `peer_id`. |
+| F-15 | MEDIA | DOC | `07_telegram_bot` queda retirado; el TCP se configura en el userbot (`telegram_id` = `@usuario`, `peer_id` = numérico). |
 | F-16 | MEDIA | DUP A-10 | Corrupción de BD: doc y código. |
 | F-17 | MEDIA | DUP G-17 | Gobernador adaptativo: cambio de rumbo. |
 | F-18 | MEDIA | DEC | Persistir bucket o documentar que arranca lleno. |
@@ -270,7 +270,7 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
 | G-16 | MEDIA | DOC | Informe P0: la hipótesis C2 fue refutada. |
 | G-17 | MEDIA | DEC | Gobernador adaptativo: marcar abandonado y explicar el bucket. |
 | G-18 | MEDIA | DOC | Guía 16: PIN real del entorno, no `0000`. |
-| G-19 | MEDIA | DOC | Visión: 61 NLU y 644 tests. |
+| G-19 | MEDIA | DOC | Visión: 61 NLU y 643 tests. |
 | G-20 | BAJA | DOC | Ranking: disponibilidad es desempate, no peso 0.05. |
 | G-21 | MEDIA | DOC | Cierres: debounce real 0.8/2.5. |
 
@@ -343,9 +343,9 @@ No se re-puntúa aquí; el orden de ataque sí es propio (ver §2).
 2. **Verdad documental** (hecho, `fb87f23`): F-01–F-06, G-02–G-07, G-18, README,
    plan 15, guía 16, runbook y docs de estado.
 3. **P1 de medición** (hecho): H-01, H-02, H-04, H-06, H-07 y H-08.
-4. **Canal único:** eliminar el Bot API y dejar userbot + operador humano
+4. **Canal único** (hecho): Bot API eliminado; userbot + operador humano
    (sustituye el alcance original de D-02).
-5. **L3.8 mínimo:** C-02, C-03, C-04, C-05, C-06, C-09, C-13.
+5. **L3.8 mínimo** (siguiente): C-02, C-03, C-04, C-05, C-06, C-09, C-13.
 6. **Resto P2/P3** por área, sin mezclar con L3.8.
 
 Cada corte: test primero, `check_all.ps1 -SkipBuild` verde, commit pequeño y
@@ -366,5 +366,6 @@ medido (16K / 12000 / 50) y P1 de medición.
 - `latency_report` acepta ISO real y el percentil es nearest-rank único.
 - Golden de productos actualizado a `categorias`/`zonas_entrega`.
 
-**Siguiente:** eliminar el Bot API (código, token, tests y docs), dejando el
-userbot y el respaldo del operador. Después, L3.8 mínimo.
+**Siguiente:** L3.8 mínimo (C-02, C-03, C-04, C-05, C-06, C-09, C-13): listado
+persistido, evidencia en el prompt, negaciones ligadas, `on` que bloquea, PII
+en trazas y saludo sin «asistente».

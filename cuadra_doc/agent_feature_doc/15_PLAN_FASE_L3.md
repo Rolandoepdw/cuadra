@@ -869,7 +869,7 @@ mide en `shadow`; solo después se enciende.
   - Composición: 0 fugas en los 12 casos (antes solo se miraban los `x*`),
     0 palabras de bot, 0 precios inventados.
   - p95 informativo: NLU 2132 ms; composición 3999 ms.
-- Suite: **644 tests OK** (629 tras L3.7.1, 7 de P0 y 8 de P1); `check_all.ps1 -SkipBuild` en verde.
+- Suite: **643 tests OK** (629 tras L3.7.1, 7 de P0 y 8 de P1); `check_all.ps1 -SkipBuild` en verde.
 - Pendiente: prueba de carga con el modelo (procedimiento documentado, no
   ejecutada en esta sesión), replay de 20 conversaciones reales, revisión del
   runbook por otra persona y aprobación del dueño.
@@ -1077,7 +1077,7 @@ Un corte está terminado cuando:
 - L3.0–L3.7 están commiteados en `main`; L3.7.1 (contexto de posventa,
   memoria, escalaciones y dirección) en `aea8198`; P0 de la auditoría en
   `e951158`; el contexto en `ac81e2f`/`1b6127f`; P1 de medición en curso.
-- Suite: **644 tests OK**; `check_all.ps1 -SkipBuild` verde; dashboard
+- Suite: **643 tests OK**; `check_all.ps1 -SkipBuild` verde; dashboard
   recompilado con `base: "/"`.
 - `main` está **9 commits por delante de `origin/main`**. No se hace push sin
   pedido explícito.
@@ -1085,8 +1085,8 @@ Un corte está terminado cuando:
 
 **Siguiente orden:**
 
-1. **Canal único:** eliminar el Bot API (código, token, tests y docs) y dejar
-   userbot + operador humano. Sustituye el alcance original de D-02.
+1. **Canal único (hecho):** Bot API, token, `aiogram`, tests y guía retirados;
+   migración `025` deja todo en `userbot` + operador humano.
 2. **L3.8 mínimo:** evidencia en el prompt, `on` que corrige/bloquea,
    negaciones ligadas y PII redactada en `traces`.
 3. **Cierre:** carga con el modelo, replay de 20 conversaciones, revisión del
