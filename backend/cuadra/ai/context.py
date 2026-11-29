@@ -234,13 +234,20 @@ class ContextBuilder:
 
 
 def build_nlu_messages(
-    history: list[dict], turn_text: str, max_history: int = 3
+    history: list[dict],
+    turn_text: str,
+    max_history: int | None = None,
 ) -> list[dict]:
     """Build a minimal message list for intent classification (NLU).
 
     Only the last ``max_history`` messages plus the current turn text are used,
     keeping the prompt under ~600 tokens instead of the full system prompt.
+    The window is configurable for the C-10 3-vs-6 measurement; 6 is the
+    default because it helped a product-reference follow-up without a measured
+    latency cost. The composer still gets the full HISTORY_WINDOW.
     """
+    if max_history is None:
+        max_history = config.NLU_HISTORY_MESSAGES
     messages = []
     for message in history[-max_history:]:
         role = "user" if message["direction"] == "INBOUND" else "assistant"

@@ -144,6 +144,12 @@ LLM_CONTEXT_SAFETY_TOKENS = int(
 HISTORY_WINDOW = int(os.environ.get("CUADRA_HISTORY_WINDOW", "50"))
 SUMMARY_EVERY = int(os.environ.get("CUADRA_SUMMARY_EVERY", "10"))
 
+# NLU is a classification task, not composition: a short window keeps the
+# prompt focused and the per-turn latency low. C-10 measured 3 vs 6: 6 recovered
+# one product-reference follow-up with no accuracy or latency regression, so it
+# is the default; 50 is deliberately never used here.
+NLU_HISTORY_MESSAGES = int(os.environ.get("CUADRA_NLU_HISTORY_MESSAGES", "6"))
+
 # Memory/retrieval (doc 01 §3-4). Embeddings are optional: when `fastembed` or
 # the vendored model is missing, retrieval degrades to FTS5 + fuzzy and the
 # service still boots. The model is never downloaded at startup.

@@ -628,6 +628,7 @@ async def run_turn(conn, conversation, turn: dict) -> dict:
             "message_count": len(nlu_messages),
             "history_messages": len(history),
             "history_window": config.HISTORY_WINDOW,
+            "nlu_history_messages": config.NLU_HISTORY_MESSAGES,
             "fast_path": fast_intent is not None,
         },
         {

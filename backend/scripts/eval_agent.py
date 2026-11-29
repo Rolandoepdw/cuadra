@@ -88,15 +88,21 @@ def _history_message(message: dict) -> dict:
 
 
 def build_messages(
-    case: dict, products: dict, *, compose: bool
+    case: dict,
+    products: dict,
+    *,
+    compose: bool,
+    nlu_history: int | None = None,
 ) -> list[dict]:
     if not compose:
-        # Mirror `llm.classify_light`: no system prompt, last 3 messages,
-        # current text and NLU_TASK_LIGHT. The full NLU_TASK is not what the
-        # bot uses in production (H-04).
+        # Mirror `llm.classify_light`: no system prompt, a short history
+        # window (3 by default; C-10 compares 3 vs 6), current text and
+        # NLU_TASK_LIGHT. The full NLU_TASK is not what the bot uses in
+        # production (H-04).
+        window = nlu_history if nlu_history is not None else config.NLU_HISTORY_MESSAGES
         history = [
             _history_message(message)
-            for message in (case.get("history") or [])[-3:]
+            for message in (case.get("history") or [])[-window:]
         ]
         messages = [*history, {"role": "user", "content": case["text"]}]
         messages.append(
@@ -200,13 +206,16 @@ def evaluate_nlu(
     cases: list[dict],
     products: dict,
     model: str | None,
+    nlu_history: int | None = None,
 ) -> list[dict]:
     results = []
     for case in cases:
         try:
             data, elapsed = chat(
                 client,
-                build_messages(case, products, compose=False),
+                build_messages(
+                    case, products, compose=False, nlu_history=nlu_history
+                ),
                 model=model,
                 structured=True,
             )
@@ -578,6 +587,17 @@ def main() -> int:
     parser.add_argument("--out-dir", default=str(BACKEND / "data" / "logs"))
     parser.add_argument("--limit", type=int, default=0, help="run only the first N NLU cases")
     parser.add_argument(
+        "--nlu-history",
+        type=int,
+        default=None,
+        help="prior messages the NLU sees (default: CUADRA_NLU_HISTORY_MESSAGES)",
+    )
+    parser.add_argument(
+        "--nlu-context",
+        action="store_true",
+        help="run tests/golden/nlu_context.jsonl (multi-turn cases) instead of nlu.jsonl",
+    )
+    parser.add_argument(
         "--suite",
         choices=("all", "nlu", "compose", "offline"),
         default="all",
@@ -595,7 +615,10 @@ def main() -> int:
 
     golden_dir = pathlib.Path(args.golden_dir)
     products = json.loads((golden_dir / "products.json").read_text(encoding="utf-8"))
-    nlu_cases = load_jsonl(golden_dir / "nlu.jsonl")
+    nlu_file = (
+        golden_dir / "nlu_context.jsonl" if args.nlu_context else golden_dir / "nlu.jsonl"
+    )
+    nlu_cases = load_jsonl(nlu_file)
     compose_cases = load_jsonl(golden_dir / "compose.jsonl")
     grounding_cases = load_jsonl(golden_dir / "grounding.jsonl")
     reference_cases = load_jsonl(golden_dir / "references.jsonl")
@@ -610,7 +633,13 @@ def main() -> int:
             base_url=url, timeout=httpx.Timeout(600.0, connect=10.0)
         ) as client:
             nlu = (
-                evaluate_nlu(client, nlu_cases, products, args.model)
+                evaluate_nlu(
+                    client,
+                    nlu_cases,
+                    products,
+                    args.model,
+                    nlu_history=args.nlu_history,
+                )
                 if args.suite != "compose"
                 else []
             )
