@@ -2826,9 +2826,17 @@ class PruebaCincoTests(Phase1TestCase):
 
     # --------------------------------------------- contexto y ficha
 
-    def test_history_window_carries_twenty_messages(self):
-        self.assertEqual(config.HISTORY_WINDOW, 20)
-        self.assertGreaterEqual(config.LLM_MAX_PROMPT_TOKENS, 3200)
+    def test_history_window_uses_the_available_context(self):
+        from cuadra.ai import context as context_module
+
+        self.assertEqual(config.HISTORY_WINDOW, 30)
+        self.assertGreaterEqual(config.LLM_MAX_PROMPT_TOKENS, 6000)
+        self.assertLessEqual(
+            context_module.prompt_budget()
+            + config.LLM_MAX_OUTPUT_TOKENS
+            + config.LLM_CONTEXT_SAFETY_TOKENS,
+            config.LLM_CTX,
+        )
 
     def test_open_details_come_from_the_description_without_the_composer(self):
         compose = AsyncMock(return_value="inventado")
