@@ -32,6 +32,8 @@ harness, o ambos?
 | Remoto `qwen3.8-flash` (OpenCode Go) | **9/12** |
 | Remoto `glm-5.3` (OpenCode Go) | **11/12** |
 | Remoto `glm-5.3-flash` (OpenCode Go) | **9/12** |
+| Remoto `hy4-flash-free` (OpenCode Go, run 1) | **11/12** |
+| Remoto `hy4-flash-free` (OpenCode Go, run 2) | **10/12** |
 
 ### Lo que el 4B sí hace bien
 
@@ -75,10 +77,19 @@ harness, o ambos?
   `customer_data`, ese fallo no bloquea la venta.
 - **`glm-5.3-flash` (9/12):** más rápido/barato, pero perdió intención en typo
   y cantidad; no reemplaza al `glm-5.3` completo para el contrato.
+- **`hy4-flash-free` (11/12 y 10/12 en dos corridas):** el mejor candidato
+  gratuito. Acertó rechazo, cancelación, specs, dirección combinada, typo y
+  cambio de producto. Sus fallos fueron solo de **intención** en “solo quiero
+  uno” (a veces `consulta_dato`) y, en una corrida, en la frase de dirección
+  (`otro`, aunque extrajo zona/dirección/teléfono). Esos dos casos se resuelven
+  con estado: si hay `customer_data`, se captura; si hay `quantity` y producto,
+  se trata como compra.
 - **Conclusión provisional:** un remoto mediano/grande ya duplica o casi
   duplica los aciertos del 4B local. El 4B local sigue siendo útil para
   extracción acotada y para operar sin red. La v2 debe usar remoto para
   intención/rechazo/cancelación/estrategia y local como fallback/extracción.
+  `hy4-flash-free` es el candidato costo/calidad; `glm-5.3` el de máxima
+  calidad.
 
 ## Lectura
 
