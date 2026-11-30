@@ -30,6 +30,8 @@ harness, o ambos?
 | Local 4B, con 6 ejemplos | **6/12** |
 | Remoto `deepseek-v4.1-flash` (OpenCode Go) | **10/12** |
 | Remoto `qwen3.8-flash` (OpenCode Go) | **9/12** |
+| Remoto `glm-5.3` (OpenCode Go) | **11/12** |
+| Remoto `glm-5.3-flash` (OpenCode Go) | **9/12** |
 
 ### Lo que el 4B sí hace bien
 
@@ -66,9 +68,17 @@ harness, o ambos?
   “Mouse” en el cambio de producto.
 - **Local 4B:** el mejor extrayendo la dirección combinada; el peor en
   intención, rechazo y cambio de producto.
-- **Conclusión provisional:** un remoto pequeño/mediano ya duplica o triplica
-  los aciertos del 4B local. El 4B local sigue siendo útil para extracción
-  acotada y para operar sin red.
+- **`glm-5.3` (11/12):** el mejor. Acertó intención, rechazo, cancelación,
+  specs, cambio de producto, typo y cantidad. Su único fallo fue la intención
+  de la dirección combinada (`otro`), pero extrajo zona, dirección y teléfono
+  correctamente; si el flujo decide “capturar datos” por la presencia de
+  `customer_data`, ese fallo no bloquea la venta.
+- **`glm-5.3-flash` (9/12):** más rápido/barato, pero perdió intención en typo
+  y cantidad; no reemplaza al `glm-5.3` completo para el contrato.
+- **Conclusión provisional:** un remoto mediano/grande ya duplica o casi
+  duplica los aciertos del 4B local. El 4B local sigue siendo útil para
+  extracción acotada y para operar sin red. La v2 debe usar remoto para
+  intención/rechazo/cancelación/estrategia y local como fallback/extracción.
 
 ## Lectura
 
