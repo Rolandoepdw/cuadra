@@ -84,12 +84,11 @@ harness, o ambos?
   (`otro`, aunque extrajo zona/dirección/teléfono). Esos dos casos se resuelven
   con estado: si hay `customer_data`, se captura; si hay `quantity` y producto,
   se trata como compra.
-- **Conclusión provisional:** un remoto mediano/grande ya duplica o casi
-  duplica los aciertos del 4B local. El 4B local sigue siendo útil para
-  extracción acotada y para operar sin red. La v2 debe usar remoto para
-  intención/rechazo/cancelación/estrategia y local como fallback/extracción.
-  `hy4-flash-free` es el candidato costo/calidad; `glm-5.3` el de máxima
-  calidad.
+- **Conclusión provisional:** un remoto mediano/grande supera al 4B local en el
+  contrato completo. Eso no implica dividir tareas entre ambos: el despliegue
+  elige **un modelo primario** (local o remoto) y el contrato se prueba contra
+  ese modelo. `hy4-flash-free` es el remoto actual; `glm-5.3` queda como
+  referencia de máxima calidad, no como segundo modelo en producción.
 
 ## Lectura
 
@@ -110,14 +109,16 @@ harness, o ambos?
 ## Implicación para la v2
 
 - Contrato `TurnUnderstanding` dividido por tarea, no un prompt monolítico.
-- Modelo local para extracción y guardrails; modelo remoto/más grande para
-  intención, rechazo, cancelación y estrategia.
+- **Un solo modelo primario por despliegue** (local o remoto), no una mezcla
+  para la misma tarea. El contrato y los prompts son agnósticos al proveedor.
+- Modelos especializados (embeddings, STT, eventual modelo de decisión) son
+  componentes aparte; no son el modelo primario.
 - Validación de esquema y trazas por campo.
 - Evaluación con estos 12 casos como primer golden set, ampliado con chats
   reales anonimizados.
 
-## Siguiente experimento
+## Siguiente paso
 
-Repetir exactamente estos 12 casos contra el proveedor remoto (OpenAI-compatible)
-y comparar: aciertos por campo, latencia y costo. Sin esos datos no se elige
-modelo; solo se opina.
+No seguir comparando modelos. Decidir si se incorpora un modelo de decisión
+especializado (por ejemplo, un 2B afinado para intención/rechazo) y con qué
+criterios; luego documentar la v2 con un único modelo primario por despliegue.
