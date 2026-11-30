@@ -1,0 +1,85 @@
+# Lab: contrato semántico vs. parches regex (2026-11-29)
+
+## Objetivo
+
+Comprobar si el modelo local de 4B puede interpretar las frases reales del test
+de Telegram sin añadir otro regex a `SPEC_TOPICS` ni a la política
+determinista. La pregunta de fondo para la v2: ¿el problema es el modelo, el
+harness, o ambos?
+
+## Método
+
+- Script: `backend/scripts/lab/semantic_contract.py`.
+- Modelo: el configurado en `CUADRA_LLM_*` (local, Nemotron 3 Nano 4B Q4).
+- 12 casos tomados del chat real del 2026-11-29:
+  - “cuanto pesa el eval mouse”, “necesito saber cuanto pesa”, “su peso”;
+  - “no lo quiero”, “no, ya no me interesa”, “ya no quiero V-000007”;
+  - dirección + teléfono + zona en una sola frase;
+  - typo “Vale, quieroun eval mouse”, “solo quiero uno”;
+  - color, garantía y cambio de producto (“no, mejor el otro”).
+- Esquema tipado `TurnUnderstanding`: intención, producto, cantidad,
+  `requested_specs`, `rejection`, `cancel_order`, `customer_data`, clarificación
+  y confianza.
+- Historial de 1–2 mensajes por caso, temperatura 0.
+
+## Resultados
+
+| Versión del prompt | Aciertos |
+| --- | ---: |
+| Sin ejemplos | 2/12 |
+| Con 6 ejemplos | **6/12** |
+
+### Lo que el 4B sí hace bien
+
+- **`requested_specs`:** 3/3 en las variantes de peso (“cuanto pesa”, “su peso”,
+  “necesito saber cuanto pesa”). También acertó color y garantía.
+- **`customer_data`:** extrajo correctamente zona `Playa`, dirección
+  “calle 5, entre 55 y 5555, numero 88” y teléfono `67676767` de una sola frase
+  mezclada.
+- **Cantidad:** “solo quiero uno” devolvió `quantity: 1`.
+- **Typo:** “quieroun eval mouse” se entendió como producto mouse, aunque la
+  intención salió mal.
+
+### Lo que el 4B no hace bien
+
+- **Intención:** confundió “cuanto pesa” y “de que color” con
+  `consulta_precio` en la primera versión; con ejemplos mejoró, pero todavía
+  falla en “tiene garantía” (a veces `comprar`) y en frases cortas.
+- **Rechazo:** con el primer prompt dijo `rejection: false` para “no lo quiero”.
+  Con ejemplos acertó el rechazo, pero perdió el producto.
+- **Cancelación:** acertó `cancel_order: V-000007` con ejemplos.
+- **Cambio de producto:** “no, mejor el otro” salió como `rejection: true`;
+  debería ser un cambio, no un rechazo.
+- **Contaminación:** en “solo quiero uno” y en el typo añadió
+  `requested_specs: ["peso"]` por arrastre del historial/ejemplos.
+
+## Lectura
+
+1. **El 4B sirve para extracción acotada**, no para el contrato completo.
+   Especialmente bien en `requested_specs` y `customer_data`.
+2. **La intención y el rechazo son seguridad de negocio**: no se pueden dejar
+   solo a un 4B. Un falso “no es rechazo” cancela una venta; un falso “es
+   compra” crea un pedido.
+3. **El harness actual tiene parte de culpa.** El NLU devuelve una sola
+   intención y una lista genérica; la política rellena los huecos con regex.
+   Cada frase nueva exige otro parche. La v2 debe separar:
+   - extracción de entidades/especificaciones (4B o reglas),
+   - intención/rechazo/cancelación (modelo más capaz + guardas deterministas),
+   - estrategia comercial (modelo más capaz + playbook).
+4. **No es la ventana de contexto ni la DB vectorial.** El modelo tenía el
+   historial y el producto; falló en interpretar y decidir.
+
+## Implicación para la v2
+
+- Contrato `TurnUnderstanding` dividido por tarea, no un prompt monolítico.
+- Modelo local para extracción y guardrails; modelo remoto/más grande para
+  intención, rechazo, cancelación y estrategia.
+- Validación de esquema y trazas por campo.
+- Evaluación con estos 12 casos como primer golden set, ampliado con chats
+  reales anonimizados.
+
+## Siguiente experimento
+
+Repetir exactamente estos 12 casos contra el proveedor remoto (OpenAI-compatible)
+y comparar: aciertos por campo, latencia y costo. Sin esos datos no se elige
+modelo; solo se opina.
