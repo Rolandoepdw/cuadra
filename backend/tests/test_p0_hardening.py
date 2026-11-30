@@ -17,7 +17,7 @@ from fastapi.routing import Mount
 from fastapi.testclient import TestClient
 
 from cuadra import channels, config, db, main
-from cuadra.ai import handlers
+from cuadra.ai import handlers, llm
 from cuadra.channels import telegram_user
 from cuadra.domain import broadcasts as broadcasts_domain, conversations
 
@@ -202,6 +202,41 @@ class ManualBroadcastCategoryTests(unittest.TestCase):
         finally:
             conn.close()
         self.assertEqual([group["id"] for group in groups], [1])
+
+
+class LlmProviderHeadersTests(unittest.TestCase):
+    """OpenCode Go rejects requests without a session header."""
+
+    def test_go_headers_include_session_and_auth(self):
+        old_url, old_key, old_session = (
+            config.LLM_BASE_URL,
+            config.LLM_API_KEY,
+            config.LLM_SESSION_ID,
+        )
+        config.LLM_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
+        config.LLM_API_KEY = "test-key"
+        config.LLM_SESSION_ID = "test-session"
+        try:
+            headers = llm._headers()
+        finally:
+            config.LLM_BASE_URL, config.LLM_API_KEY, config.LLM_SESSION_ID = (
+                old_url,
+                old_key,
+                old_session,
+            )
+        self.assertEqual(headers["Authorization"], "Bearer test-key")
+        self.assertEqual(headers["x-opencode-session"], "test-session")
+        self.assertEqual(headers["User-Agent"], "cuadra-core/1.0")
+
+    def test_local_headers_do_not_send_the_go_session(self):
+        old_url, old_key = config.LLM_BASE_URL, config.LLM_API_KEY
+        config.LLM_BASE_URL = "http://127.0.0.1:8080/v1"
+        config.LLM_API_KEY = ""
+        try:
+            headers = llm._headers()
+        finally:
+            config.LLM_BASE_URL, config.LLM_API_KEY = old_url, old_key
+        self.assertEqual(headers, {})
 
 
 class DashboardApiContractTests(unittest.TestCase):

@@ -24,10 +24,12 @@ harness, o ambos?
 
 ## Resultados
 
-| Versión del prompt | Aciertos |
+| Modelo | Aciertos |
 | --- | ---: |
-| Sin ejemplos | 2/12 |
-| Con 6 ejemplos | **6/12** |
+| Local 4B, sin ejemplos | 2/12 |
+| Local 4B, con 6 ejemplos | **6/12** |
+| Remoto `deepseek-v4.1-flash` (OpenCode Go) | **10/12** |
+| Remoto `qwen3.8-flash` (OpenCode Go) | **9/12** |
 
 ### Lo que el 4B sí hace bien
 
@@ -52,6 +54,21 @@ harness, o ambos?
   debería ser un cambio, no un rechazo.
 - **Contaminación:** en “solo quiero uno” y en el typo añadió
   `requested_specs: ["peso"]` por arrastre del historial/ejemplos.
+
+### Comparación remota
+
+- **`deepseek-v4.1-flash` (10/12):** acertó intención, rechazo, cancelación,
+  specs y cambio de producto. Falló en la frase de dirección combinada
+  (`needs_clarification`, no extrajo zona/dirección/teléfono) y en “solo quiero
+  uno” (intención `consulta_dato`, aunque sí devolvió `quantity: 1`).
+- **`qwen3.8-flash` (9/12):** extrajo perfectamente la dirección combinada, pero
+  falló la intención de esa frase y de “solo quiero uno”; además arrastró
+  “Mouse” en el cambio de producto.
+- **Local 4B:** el mejor extrayendo la dirección combinada; el peor en
+  intención, rechazo y cambio de producto.
+- **Conclusión provisional:** un remoto pequeño/mediano ya duplica o triplica
+  los aciertos del 4B local. El 4B local sigue siendo útil para extracción
+  acotada y para operar sin red.
 
 ## Lectura
 

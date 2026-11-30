@@ -102,6 +102,9 @@ LLM_BASE_URL = os.environ.get(
     "http://127.0.0.1:11434" if LLM_PROVIDER == "ollama" else "http://127.0.0.1:8080/v1",
 ).rstrip("/")
 LLM_API_KEY = os.environ.get("CUADRA_LLM_API_KEY", "")
+# OpenCode Go requires a stable per-conversation session header; other
+# OpenAI-compatible providers ignore it.
+LLM_SESSION_ID = os.environ.get("CUADRA_LLM_SESSION_ID", "cuadra-core")
 LLM_MODEL = os.environ.get("CUADRA_LLM_MODEL", "Bonsai-8B-Q1_0.gguf")
 LLM_TIMEOUT_S = float(os.environ.get("CUADRA_LLM_TIMEOUT_S", "120"))
 LLM_TEMPERATURE = float(os.environ.get("CUADRA_LLM_TEMPERATURE", "0.4"))

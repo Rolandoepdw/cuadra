@@ -250,10 +250,28 @@ def call(client, case):
             },
         },
     }
-    response = client.post("/chat/completions", json=payload)
+    if "opencode.ai" in config.LLM_BASE_URL:
+        payload["model"] = config.LLM_MODEL
+    headers = (
+        {"Authorization": f"Bearer {config.LLM_API_KEY}"}
+        if config.LLM_API_KEY
+        else {}
+    )
+    if "opencode.ai" in config.LLM_BASE_URL:
+        # OpenCode Go requires a stable session id and a client user agent.
+        headers.update(
+            {
+                "User-Agent": "cuadra-lab/1.0",
+                "x-opencode-session": "cuadra-semantic-lab",
+            }
+        )
+    response = client.post("/chat/completions", json=payload, headers=headers)
     if response.status_code == 400:
+        print("  structured 400:", response.text[:500])
         payload.pop("response_format")
-        response = client.post("/chat/completions", json=payload)
+        response = client.post("/chat/completions", json=payload, headers=headers)
+    if response.status_code >= 400:
+        print("  http error:", response.status_code, response.text[:1000])
     response.raise_for_status()
     data = response.json()
     raw = ((data.get("choices") or [{}])[0].get("message") or {}).get("content", "")

@@ -127,7 +127,17 @@ INTENT_SCHEMA = {
 
 
 def _headers() -> dict:
-    return {"Authorization": f"Bearer {config.LLM_API_KEY}"} if config.LLM_API_KEY else {}
+    headers = (
+        {"Authorization": f"Bearer {config.LLM_API_KEY}"}
+        if config.LLM_API_KEY
+        else {}
+    )
+    if "opencode.ai/inference/go" in config.LLM_BASE_URL:
+        # Go routes by session and rejects requests without it. Other
+        # OpenAI-compatible providers ignore these headers.
+        headers["User-Agent"] = "cuadra-core/1.0"
+        headers["x-opencode-session"] = config.LLM_SESSION_ID
+    return headers
 
 
 def _chat_url() -> str:
