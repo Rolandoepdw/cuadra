@@ -10,8 +10,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Awaitable, Callable, Mapping
 
-from cuadra.agent import events, outbox, policy, state
-from cuadra.agent.contracts import Decision, Mode, TurnContext, Understanding
+from cuadra.agent import actions, events, outbox, policy, state
+from cuadra.agent.contracts import (
+    Decision,
+    Mode,
+    Move,
+    TurnContext,
+    Understanding,
+)
 from cuadra.domain import conversations
 
 
@@ -39,6 +45,7 @@ class TurnResult:
     state: dict
     outbox_id: int
     duplicate: bool = False
+    escalation_id: int | None = None
     tools: ToolSnapshot = field(default_factory=ToolSnapshot)
 
 
@@ -81,7 +88,7 @@ async def handle_turn(
     compose: ComposeFn,
 ) -> TurnResult:
     """Run one real turn and persist its ledger, state and outbox row."""
-    conversations.get_conversation(conn, turn.conversation_id)
+    conversation = conversations.get_conversation(conn, turn.conversation_id)
     outbox_key = f"{turn.turn_key}:outbox"
     existing = outbox.get_by_key(conn, outbox_key)
     if existing is not None:
@@ -115,6 +122,23 @@ async def handle_turn(
         understanding = replace(understanding, evidence=tuple(tools.evidence))
         context = replace(context, catalog_ready=True)
     decision = policy.decide(context, understanding)
+
+    escalation_id = None
+    if (
+        decision.move == Move.HANDOFF
+        and understanding.is_question
+        and not understanding.rejected
+        and not understanding.evidence
+    ):
+        escalation = actions.escalate_question(
+            conn,
+            conversation,
+            turn.text,
+            product_id=context.focus_product_id or understanding.product_id,
+            turn_key=turn.turn_key,
+        )
+        if escalation is not None:
+            escalation_id = int(escalation["id"])
 
     reply = await compose(context, understanding, decision, tools)
     state_payload: dict[str, Any] = {"mode": decision.mode_after.value}
@@ -153,5 +177,6 @@ async def handle_turn(
         decision=decision,
         state=projected,
         outbox_id=int(message["id"]),
+        escalation_id=escalation_id,
         tools=tools,
     )

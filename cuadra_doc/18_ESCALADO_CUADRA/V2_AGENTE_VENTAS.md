@@ -765,8 +765,9 @@ Selector
 > migraciones `027`/`028`, ledger/fold reproducible, deals, identidad CI con
 > fusión auditada, outbox idempotente, statechart/behavior tree puros, runtime
 > mínimo de turno conectado a NLU, tools de catálogo y composición v1, gateway
-> ordenado con pin/deadline/intentos, guardrails de composición, runner de
-> evaluación contra `handle_turn` y contrato con 8 escenarios. Suite: 760 tests.
+> ordenado con pin/deadline/intentos, guardrails de composición, escalación de
+> handoff enlazada a deal, worker de outbox y runner de evaluación contra
+> `handle_turn` con 8 escenarios. Suite: 770 tests.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
@@ -783,12 +784,12 @@ Selector
 |---|---|---|
 | `backend/cuadra/agent/events.py` | Crear | Tipos de evento, append idempotente, lectura ordenada, `trace_id`, `schema_version`. |
 | `backend/cuadra/agent/state.py` | Crear | Fold puro, proyecciones, snapshots, replay, detección de versión. |
-| `backend/cuadra/domain/deals.py` | Crear | Ciclo de vida del deal, un deal activo por conversación, vínculo con cliente/producto/venta. |
+| `backend/cuadra/domain/deals.py` | Hecho | Ciclo de vida del deal, un deal activo por cliente/producto, vínculo con venta y contexto. |
 | `backend/cuadra/domain/customers.py` | Modificar | Contacto CI normalizado, candidatos de fusión, búsqueda por CI; no fusionar sin auditoría. |
 | `backend/cuadra/domain/customer_panel.py` | Modificar | Fusión de historial, tags, notas, contactos, ventas y comisiones; evento de auditoría. |
 | `backend/cuadra/domain/conversations.py` | Modificar | `engine`, `state_version`, `channel_threads`, identidad por cuenta/hilo; no romper v1. |
 | `backend/cuadra/domain/sales.py` | Modificar | `deal_id`, cancelación post-venta idempotente, enlace con ledger, estados válidos. |
-| `backend/cuadra/domain/escalations.py` | Modificar | `deal_id`, correlación por conversación/canal, dedupe, estados. |
+| `backend/cuadra/domain/escalations.py` | Hecho (handoff v2) | `deal_id`, dedupe por pregunta, estados; el runtime crea una escalación cuando falta evidencia. |
 | `backend/cuadra/domain/turns.py` | Modificar | `engine`, `state_version`, `model_profile`; replay y auditoría. |
 | `backend/cuadra/domain/settings.py` | Modificar | Claves de flags, lista de modelos y pin, presupuesto y retención. |
 | `backend/cuadra/ai/ingest.py` | Modificar | Normalización multi-canal, `(channel, account_id, thread_id)`, dedupe por `external_id`, `trace_id`. |
@@ -833,7 +834,8 @@ Selector
 | `backend/cuadra/channels/telegram_user.py` | Modificar | Inbound normalizado, `trace_id`, dedupe, status/health, outbox. |
 | `backend/cuadra/channels/whatsapp.py` | Crear (v2.x) | Cliente del sidecar: send, inbound, media, status, health, reconexión. |
 | `backend/cuadra/channels/rate_limit.py` | Modificar | Límites por canal/cuenta; no compartir estado Telegram/WhatsApp. |
-| `backend/cuadra/agent/outbox.py` | Crear | Entrega idempotente, `idempotency_key`, ack, reintentos, no doble envío. |
+| `backend/cuadra/agent/outbox.py` | Hecho | Enqueue idempotente, claim, recuperación de `SENDING` vencido, reintentos y `FAILED`. |
+| `backend/cuadra/agent/worker.py` | Hecho (inicial) | Worker de entrega con sender inyectable y sender Telegram; faltan pacing/flood y ack del canal. |
 | `backend/whatsapp_bridge/package.json` | Crear (v2.x) | Dependencias Node/Baileys, versión fijada. |
 | `backend/whatsapp_bridge/index.js` | Crear (v2.x) | Proceso sidecar: conexión, inbound, outbound, health, reconexión. |
 | `backend/whatsapp_bridge/session.js` | Crear (v2.x) | Dueño único de sesión, backup/restore, QR/relink, cifrado. |
@@ -880,6 +882,8 @@ Selector
 | `backend/tests/test_v2_channels.py` | Crear | WhatsApp (v2.x), outbox, dedupe, ack, reconexión, identidad. |
 | `backend/tests/test_v2_observability.py` | Crear | `trace_id`, intentos, alertas, salud, readiness. |
 | `backend/tests/test_v2_cutover.py` | Crear | Flags, cohorte, rollback, jobs viejos, reconciliación. |
+| `backend/tests/test_v2_actions.py` | Hecho (handoff) | Escalación creada, deal enlazado, dedupe de turno/pregunta y pregunta sin producto. |
+| `backend/tests/test_v2_worker.py` | Hecho (inicial) | Entrega, reintento con backoff, FAILED y resolución del target Telegram. |
 | `backend/tests/test_v2_golden.py` | Crear | Catálogo y aserciones de estado/DB; baseline y regresión. |
 | `backend/tests/test_turns.py` | Modificar | Añadir casos de engine v2 sin romper v1. |
 | `backend/tests/test_catalog_mutations.py` | Modificar | `deal_id`, escalación correlacionada, cancelación. |
