@@ -762,14 +762,14 @@ Selector
 
 > Estado de la fase 0 (2026-12-01): `v1-stable` creado, rama `v2` activa,
 > migraciones `027`/`028`, ledger/fold reproducible, deals, identidad CI con
-> fusión auditada, outbox idempotente y contrato de evaluación con 8 escenarios.
-> Suite: 717 tests.
+> fusión auditada, outbox idempotente, statechart/behavior tree puros y contrato
+> de evaluación con 8 escenarios. Suite: 729 tests.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
 | `backend/cuadra/agent/__init__.py` | Crear | Paquete v2 con frontera explícita. |
 | `backend/cuadra/agent/README.md` | Crear | Contrato EGM: Interface, Invariants, Side Effects. |
-| `backend/cuadra/agent/contracts.py` | Crear | Modelos Pydantic versionados: `TurnUnderstanding`, `MoveProposal`, `TurnDecision`, `DealState`, `ConversationEvent`. |
+| `backend/cuadra/agent/contracts.py` | Hecho | Contratos tipados: `Mode`, `Move`, `Intent`, `Understanding`, `TurnContext`, `Decision`. |
 | `backend/cuadra/agent/flags.py` | Crear | Flags en BD, cohorte sticky, override por conversación/deal, kill switch. |
 | `backend/cuadra/agent/observability.py` | Crear | `trace_id`, `turn_decision`, hash de prompt/política, versión de engine. |
 | `backend/cuadra/agent/alerts.py` | Crear | Catálogo de alertas, severidad, dedupe, silencio, envío a Telegram/WhatsApp, runbook. |
@@ -795,9 +795,9 @@ Selector
 
 | Archivo | Acción | Razón |
 |---|---|---|
-| `backend/cuadra/agent/policy.py` | Crear | Modos, transiciones válidas, guards y tabla `(modo, hechos) → movimientos`. Statechart de autoría, no runtime. |
-| `backend/cuadra/agent/behavior.py` | Crear | Selector puro de movimientos; árbol de 6–8 hojas; sin escritura de estado. |
-| `backend/cuadra/agent/moves.py` | Crear | Definición de movimientos: precondiciones, efectos, plantilla/LLM, evidencia. |
+| `backend/cuadra/agent/policy.py` | Hecho | Statechart puro: `next_mode` y `decide` sin escritura de estado. |
+| `backend/cuadra/agent/behavior.py` | Hecho | Selector puro con prioridad safety → answer → objection → advance → small talk. |
+| `backend/cuadra/agent/moves.py` | Pendiente | Precondiciones/efectos por movimiento; el catálogo `Move` ya vive en `contracts.py`. |
 | `backend/cuadra/agent/playbook.py` | Crear | Etapas comerciales, objetivos, objeciones y límites de descuento. |
 | `backend/cuadra/agent/prompts.py` | Crear | Prompts v2 para entender, proponer movimiento y redactar; no mezclar con prompts v1. |
 | `backend/cuadra/agent/composer.py` | Crear | Composición y guardrails; movimientos sin LLM solo cuando el contrato lo permite y nunca para simular un modelo caído. |
@@ -867,8 +867,8 @@ Selector
 | `backend/tests/test_v2_events.py` | Crear | Append/fold/replay/idempotencia/versionado. |
 | `backend/tests/test_v2_deals.py` | Crear | Deal activo, cambio de canal, cierre, cancelación, carrera. |
 | `backend/tests/test_v2_identity.py` | Crear | CI normalizado, candidatos, fusión auditada, ventas abiertas, multi-canal. |
-| `backend/tests/test_v2_policy.py` | Crear | Modos, transiciones, guards, multi-intención, no-linealidad. |
-| `backend/tests/test_v2_behavior.py` | Crear | Prioridades, veto, ruta del árbol, `turn_decision`. |
+| `backend/tests/test_v2_policy.py` | Hecho | Prioridades del árbol, estados, rechazo, objeción y cierre. |
+| `backend/tests/test_v2_behavior.py` | Pendiente | Veto/ruta detallada y `turn_decision` cuando exista el runtime. |
 | `backend/tests/test_v2_model_gateway.py` | Crear | Orden, pin, reintento, avance, último falla, deadline, presupuesto, perfil inválido. |
 | `backend/tests/test_v2_channels.py` | Crear | WhatsApp (v2.x), outbox, dedupe, ack, reconexión, identidad. |
 | `backend/tests/test_v2_observability.py` | Crear | `trace_id`, intentos, alertas, salud, readiness. |
