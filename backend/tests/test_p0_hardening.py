@@ -17,7 +17,7 @@ from fastapi.routing import Mount
 from fastapi.testclient import TestClient
 
 from cuadra import channels, config, db, main
-from cuadra.ai import handlers, llm
+from cuadra.ai import handlers, llm, llm_profiles
 from cuadra.channels import telegram_user
 from cuadra.domain import broadcasts as broadcasts_domain, conversations
 
@@ -217,7 +217,11 @@ class LlmProviderHeadersTests(unittest.TestCase):
         config.LLM_API_KEY = "test-key"
         config.LLM_SESSION_ID = "test-session"
         try:
-            headers = llm._headers()
+            profile = llm_profiles.LlmProfile(
+                "remote", "openai", config.LLM_BASE_URL, config.LLM_API_KEY,
+                config.LLM_MODEL, False,
+            )
+            headers = llm._headers(profile)
         finally:
             config.LLM_BASE_URL, config.LLM_API_KEY, config.LLM_SESSION_ID = (
                 old_url,
@@ -233,7 +237,11 @@ class LlmProviderHeadersTests(unittest.TestCase):
         config.LLM_BASE_URL = "http://127.0.0.1:8080/v1"
         config.LLM_API_KEY = ""
         try:
-            headers = llm._headers()
+            profile = llm_profiles.LlmProfile(
+                "remote", "openai", config.LLM_BASE_URL, config.LLM_API_KEY,
+                config.LLM_MODEL, False,
+            )
+            headers = llm._headers(profile)
         finally:
             config.LLM_BASE_URL, config.LLM_API_KEY = old_url, old_key
         self.assertEqual(headers, {})

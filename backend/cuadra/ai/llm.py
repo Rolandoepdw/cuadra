@@ -20,10 +20,9 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-from cuadra import config, db
-from cuadra.ai import prompts, tracing
+from cuadra import config
+from cuadra.ai import llm_profiles, prompts, tracing
 from cuadra.ai.tools.base import ToolCall
-from cuadra.domain import settings
 
 log = logging.getLogger("cuadra.llm")
 
@@ -126,13 +125,14 @@ INTENT_SCHEMA = {
 }
 
 
-def _headers() -> dict:
+def _headers(profile: llm_profiles.LlmProfile | None = None) -> dict:
+    profile = profile or llm_profiles.profile()
     headers = (
-        {"Authorization": f"Bearer {config.LLM_API_KEY}"}
-        if config.LLM_API_KEY
+        {"Authorization": f"Bearer {profile.api_key}"}
+        if profile.api_key
         else {}
     )
-    if "opencode.ai/inference/go" in config.LLM_BASE_URL:
+    if "opencode.ai/inference/go" in profile.base_url:
         # Go routes by session and rejects requests without it. Other
         # OpenAI-compatible providers ignore these headers.
         headers["User-Agent"] = "cuadra-core/1.0"
@@ -140,20 +140,25 @@ def _headers() -> dict:
     return headers
 
 
-def _chat_url() -> str:
-    if config.LLM_PROVIDER == "ollama":
-        return f"{config.LLM_BASE_URL}/api/chat"
-    return f"{config.LLM_BASE_URL}/chat/completions"
+def _chat_url(profile: llm_profiles.LlmProfile | None = None) -> str:
+    profile = profile or llm_profiles.profile()
+    if profile.provider == "ollama":
+        return f"{profile.base_url}/api/chat"
+    return f"{profile.base_url}/chat/completions"
 
 
-def _models_url() -> str:
-    if config.LLM_PROVIDER == "ollama":
-        return f"{config.LLM_BASE_URL}/api/tags"
-    return f"{config.LLM_BASE_URL}/models"
+def _models_url(profile: llm_profiles.LlmProfile | None = None) -> str:
+    profile = profile or llm_profiles.profile()
+    if profile.provider == "ollama":
+        return f"{profile.base_url}/api/tags"
+    return f"{profile.base_url}/models"
 
 
-def _extract_content(data: dict) -> str:
-    if config.LLM_PROVIDER == "ollama":
+def _extract_content(
+    data: dict, profile: llm_profiles.LlmProfile | None = None
+) -> str:
+    profile = profile or llm_profiles.profile()
+    if profile.provider == "ollama":
         return (data.get("message") or {}).get("content", "")
     choices = data.get("choices") or [{}]
     return (choices[0].get("message") or {}).get("content", "")
@@ -170,24 +175,25 @@ def _usage(data: dict) -> tuple[int | None, int | None]:
     )
 
 
-async def _post_chat(client: httpx.AsyncClient, payload: dict, structured: bool) -> dict:
+async def _post_chat(
+    client: httpx.AsyncClient,
+    payload: dict,
+    structured: bool,
+    profile: llm_profiles.LlmProfile | None = None,
+) -> dict:
+    profile = profile or llm_profiles.profile()
     async with _llm_semaphore:
-        response = await client.post(_chat_url(), json=payload, headers=_headers())
+        response = await client.post(
+            _chat_url(profile), json=payload, headers=_headers(profile)
+        )
         if response.status_code == 400 and structured:
             # Some endpoints reject response_format/format: retry as plain text.
             payload = {k: v for k, v in payload.items() if k not in ("response_format", "format")}
-            response = await client.post(_chat_url(), json=payload, headers=_headers())
+            response = await client.post(
+                _chat_url(profile), json=payload, headers=_headers(profile)
+            )
         response.raise_for_status()
         return response.json()
-
-
-def _active_model() -> str:
-    """Model selected by the operator (settings), else the config default."""
-    conn = db.connect()
-    try:
-        return settings.get(conn, settings.LLM_MODEL_KEY) or config.LLM_MODEL
-    finally:
-        conn.close()
 
 
 async def chat(
@@ -209,7 +215,8 @@ async def chat(
     the agent. ``purpose`` labels the call in that table.
     """
     temp = config.LLM_TEMPERATURE if temperature is None else temperature
-    model = _active_model()
+    profile = llm_profiles.profile()
+    model = profile.model
     payload: dict = {
         "model": model,
         "messages": messages,
@@ -217,7 +224,7 @@ async def chat(
         "temperature": temp,
     }
     structured = False
-    if config.LLM_PROVIDER == "ollama":
+    if profile.provider == "ollama":
         payload["options"] = {"temperature": temp, "num_ctx": config.LLM_CTX}
         if schema is not None:
             payload["format"] = schema
@@ -243,7 +250,7 @@ async def chat(
     started = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=timeout or config.LLM_TIMEOUT_S) as client:
-            data = await _post_chat(client, payload, structured)
+            data = await _post_chat(client, payload, structured, profile)
     except Exception as exc:  # noqa: BLE001 — everything here is transient/network
         latency_ms = int((time.perf_counter() - started) * 1000)
         tracing.record_call(
@@ -257,10 +264,10 @@ async def chat(
             error=f"{type(exc).__name__}: {exc}",
             messages=messages,
         )
-        raise LLMUnavailable(f"llm request failed ({config.LLM_PROVIDER}): {exc}") from exc
+        raise LLMUnavailable(f"llm request failed ({profile.provider}): {exc}") from exc
 
     latency_ms = int((time.perf_counter() - started) * 1000)
-    content = _extract_content(data).strip()
+    content = _extract_content(data, profile).strip()
     prompt_tokens, output_tokens = _usage(data)
     tracing.record_call(
         purpose=purpose,
@@ -278,11 +285,48 @@ async def chat(
     return content
 
 
-async def health() -> dict:
-    """Probe the endpoint. Returns {'status': 'ok'|'unreachable'|'error_NNN'}."""
+def _model_names(data: dict | list, provider: str) -> list[str]:
+    """Normalize OpenAI (`data[].id`) and Ollama (`models[].name`) payloads."""
+    if isinstance(data, list):
+        entries = data
+    elif isinstance(data, dict):
+        entries = data.get("models") if provider == "ollama" else data.get("data")
+        if entries is None:
+            entries = data.get("models") or data.get("data") or []
+    else:
+        return []
+    names: list[str] = []
+    for entry in entries if isinstance(entries, list) else []:
+        if isinstance(entry, str):
+            name = entry
+        elif isinstance(entry, dict):
+            name = entry.get("id") or entry.get("name")
+        else:
+            name = None
+        if name:
+            names.append(str(name))
+    return sorted(set(names))
+
+
+async def fetch_models(profile: llm_profiles.LlmProfile) -> list[str]:
+    """Ask the provider for its model catalog. Never logs the API key."""
+    async with httpx.AsyncClient(timeout=12) as client:
+        response = await client.get(
+            _models_url(profile), headers=_headers(profile)
+        )
+        response.raise_for_status()
+        data = response.json()
+    return _model_names(data, profile.provider)
+
+
+async def health(profile: llm_profiles.LlmProfile | None = None) -> dict:
+    """Probe an endpoint (active by default). Returns status ok/unreachable/error_NNN."""
+    profile = profile or llm_profiles.profile()
     try:
         async with httpx.AsyncClient(timeout=3) as client:
-            response = await client.get(_models_url(), headers=_headers())
+            response = await client.get(
+                _models_url(profile), headers=_headers(profile)
+            )
         if response.status_code == 200:
             return {"status": "ok"}
         return {"status": f"error_{response.status_code}"}

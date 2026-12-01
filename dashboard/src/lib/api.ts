@@ -37,7 +37,13 @@ import type {
   FollowupSettings,
   Health,
   LedgerPage,
+  LlmActiveModel,
+  LlmCatalogModel,
   LlmModelsResponse,
+  LlmProviderIn,
+  LlmProviderPatch,
+  LlmProviderRow,
+  LlmProvidersResponse,
   LlmStatus,
   LogCategory,
   LogList,
@@ -208,13 +214,39 @@ export const deleteImage = (productId: number, imageId: number) =>
 
 export const getLlmStatus = () => request<LlmStatus>("/api/llm/status");
 export const getLlmModels = () => request<LlmModelsResponse>("/api/llm/models");
+export const getLlmProviders = () => request<LlmProvidersResponse>("/api/llm/providers");
+export const createLlmProvider = (body: LlmProviderIn) =>
+  request<LlmProviderRow>("/api/llm/providers", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+export const updateLlmProvider = (id: number, body: LlmProviderPatch) =>
+  request<LlmProviderRow>(`/api/llm/providers/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+export const deleteLlmProvider = (id: number) =>
+  request<{ ok: boolean }>(`/api/llm/providers/${id}`, { method: "DELETE" });
+export const refreshLlmProviderModels = (id: number) =>
+  request<{ models: LlmCatalogModel[]; active: LlmActiveModel | null }>(
+    `/api/llm/providers/${id}/models`,
+    { method: "POST" },
+  );
+export const setLlmModelVisible = (id: number, visible: boolean) =>
+  request<LlmCatalogModel>(`/api/llm/models/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ visible }),
+  });
+export const setLlmActiveModel = (modelDbId: number) =>
+  request<{ active: LlmActiveModel | null; status: LlmStatus }>("/api/llm/active", {
+    method: "PUT",
+    body: JSON.stringify({ model_db_id: modelDbId }),
+  });
 export const llmAction = (action: "start" | "stop" | "restart", model?: string) =>
   request<LlmStatus>(`/api/llm/${action}`, {
     method: "POST",
     body: model ? JSON.stringify({ model }) : undefined,
   });
-export const setLlmModel = (model: string) =>
-  request<LlmStatus>("/api/llm/model", { method: "POST", body: JSON.stringify({ model }) });
 export const setLlmCtx = (ctx: number) =>
   request<LlmStatus>("/api/llm/ctx", { method: "POST", body: JSON.stringify({ ctx }) });
 

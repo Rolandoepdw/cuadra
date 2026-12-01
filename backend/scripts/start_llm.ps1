@@ -5,8 +5,8 @@
 
 .DESCRIPTION
     Thin wrapper over `python -m cuadra.ai.llm_server start`. Useful to run the
-    model without starting the whole app. In normal operation Cuadra starts the
-    server itself on boot (CUADRA_LLM_AUTOSTART=1).
+    model without starting the whole app. Cuadra starts it itself when the active
+    profile is local and CUADRA_LLM_AUTOSTART=1.
 
 .EXAMPLE
     .\start_llm.ps1

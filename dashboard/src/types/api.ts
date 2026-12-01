@@ -81,10 +81,15 @@ export interface Health {
   job_queue: number;
   pacing: PacingState;
   llm: {
+    mode: LlmMode;
     provider: string;
     status: string;
     managed: boolean;
     running: boolean;
+    starting?: boolean;
+    local_running?: boolean;
+    local_available?: boolean;
+    available_modes?: LlmMode[];
     model: string | null;
     url: string;
     gpu?: GpuInfo | null;
@@ -128,6 +133,62 @@ export interface LlmModel {
 export interface LlmModelsResponse {
   models: LlmModel[];
   current: string | null;
+  mode?: LlmMode;
+  active?: string | null;
+}
+
+export type LlmMode = "remote" | "local";
+export type LlmProviderKind = "openai" | "ollama" | "local";
+
+export interface LlmCatalogModel {
+  id: number;
+  model_id: string;
+  display_name: string;
+  visible: boolean;
+  available: boolean;
+  metadata_json?: string | null;
+  last_seen_at?: string | null;
+}
+
+export interface LlmProviderRow {
+  id: number;
+  name: string;
+  kind: LlmProviderKind;
+  base_url: string;
+  api_key_set: boolean;
+  enabled: boolean;
+  models: LlmCatalogModel[];
+}
+
+export interface LlmProvidersResponse {
+  providers: LlmProviderRow[];
+  active_model_id: number | null;
+}
+
+export interface LlmProviderIn {
+  name: string;
+  kind: "openai" | "ollama";
+  base_url: string;
+  api_key?: string;
+  enabled?: boolean;
+}
+
+export interface LlmProviderPatch {
+  name?: string;
+  base_url?: string;
+  api_key?: string;
+  clear_api_key?: boolean;
+  enabled?: boolean;
+}
+
+export interface LlmActiveModel {
+  model_db_id: number;
+  model_id: string;
+  display_name: string;
+  provider_id: number;
+  provider_name: string;
+  provider_kind: LlmProviderKind;
+  base_url: string;
 }
 
 export interface GpuInfo {
@@ -152,10 +213,18 @@ export interface LlmMemory {
 }
 
 export interface LlmStatus {
+  mode?: LlmMode;
   provider?: string;
   managed: boolean;
+  local_manage?: boolean;
+  autostart?: boolean;
   running: boolean;
+  starting?: boolean;
+  local_running?: boolean;
+  local_available?: boolean;
+  available_modes?: LlmMode[];
   model: string | null;
+  local_model?: string | null;
   url: string;
   pid?: number | null;
   bin?: string;

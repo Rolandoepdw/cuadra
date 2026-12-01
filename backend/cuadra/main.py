@@ -14,7 +14,15 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from cuadra import config, db, instance
-from cuadra.ai import assembler, handlers, llm_server, queue, retrieval
+from cuadra.ai import (
+    assembler,
+    handlers,
+    llm_catalog,
+    llm_profiles,
+    llm_server,
+    queue,
+    retrieval,
+)
 from cuadra.api import (
     routes_broadcasts,
     routes_catalog,
@@ -92,6 +100,8 @@ async def lifespan(app: FastAPI):
         applied = db.apply_migrations(conn)
         if applied:
             log.info("migrations applied: %s", ", ".join(applied))
+        llm_profiles.ensure_mode(conn)
+        llm_catalog.ensure_defaults(conn)
         if not db.integrity_ok(conn):
             log.critical("DATABASE INTEGRITY FAILURE — check backups (01 §7.1)")
     finally:
@@ -125,17 +135,22 @@ async def lifespan(app: FastAPI):
         log.exception("could not queue the initial product reindex")
     scheduler_broadcasts.start()
 
-    # Bring up the local llama.cpp server in the background so the API is
-    # available immediately while the model loads (the queue retries meanwhile).
+    # Bring up the local llama.cpp server in the background only when the local
+    # profile is active. A remote profile must not consume VRAM.
     llm_task = None
-    if config.LLM_MANAGE and config.LLM_AUTOSTART:
+    if (
+        config.LLM_MANAGE
+        and config.LLM_AUTOSTART
+        and llm_profiles.active_mode() == llm_profiles.LOCAL
+    ):
         llm_task = asyncio.create_task(asyncio.to_thread(llm_server.ensure_running))
 
     log.info(
-        "cuadra-core ready (debug=%s, pin=%s, llm=%s)",
+        "cuadra-core ready (debug=%s, pin=%s, llm=%s/%s)",
         config.DEBUG,
         "yes" if config.PIN else "no",
-        config.LLM_PROVIDER,
+        llm_profiles.active_mode(),
+        llm_profiles.profile().model,
     )
 
     yield

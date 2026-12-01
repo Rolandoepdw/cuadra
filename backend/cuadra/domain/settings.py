@@ -9,6 +9,13 @@ from datetime import datetime, timezone
 
 LLM_MODEL_KEY = "llm.model"
 LLM_CTX_KEY = "llm.ctx"
+LLM_MODE_KEY = "llm.mode"
+LLM_ACTIVE_MODEL_KEY = "llm.active_model_id"
+LLM_CATALOG_SEEDED_KEY = "llm.catalog_seeded"
+LLM_REMOTE_PROVIDER_KEY = "llm.remote.provider"
+LLM_REMOTE_BASE_URL_KEY = "llm.remote.base_url"
+LLM_REMOTE_MODEL_KEY = "llm.remote.model"
+LLM_REMOTE_API_KEY_KEY = "llm.remote.api_key"
 
 BROADCAST_DEFAULT_MAX_POSTS = "broadcast.default_max_posts_per_day"
 BROADCAST_DEFAULT_MIN_INTERVAL = "broadcast.default_min_interval_s"

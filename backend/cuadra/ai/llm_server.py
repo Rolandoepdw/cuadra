@@ -23,7 +23,7 @@ from pathlib import Path
 import httpx
 
 from cuadra import config, db
-from cuadra.ai import gguf, gpu, llm_memory
+from cuadra.ai import gguf, gpu, llm_memory, llm_profiles
 from cuadra.domain import settings
 
 log = logging.getLogger("cuadra.llm_server")
@@ -89,13 +89,8 @@ def model_context_max(name: str | None = None) -> int | None:
 
 
 def active_model() -> str:
-    """The model the operator selected (settings table), else the config default."""
-    conn = db.connect()
-    try:
-        chosen = settings.get(conn, settings.LLM_MODEL_KEY)
-    finally:
-        conn.close()
-    return chosen or config.LLM_MODEL
+    """The local GGUF selected by the operator, never the remote model name."""
+    return llm_profiles.local_model_name()
 
 
 def set_active_model(name: str) -> None:
@@ -214,8 +209,8 @@ def _build_cmd(model_path: Path) -> list[str]:
         "--port",
         str(config.LLM_PORT),
     ]
-    if config.LLM_API_KEY:
-        cmd += ["--api-key", config.LLM_API_KEY]
+    if config.LLM_LOCAL_API_KEY:
+        cmd += ["--api-key", config.LLM_LOCAL_API_KEY]
     if config.LLM_EXTRA_ARGS:
         cmd += config.LLM_EXTRA_ARGS.split()
     return cmd
@@ -316,21 +311,41 @@ def ensure_running() -> dict:
 
 
 def status() -> dict:
+    profile = llm_profiles.profile()
     running = is_running()
     info = _read_pid() or {}
+    # A non-blocking start that died before binding must not look like an
+    # endless "iniciando" in the panel.
+    if (
+        info.get("pid")
+        and not running
+        and _process is not None
+        and _process.poll() is not None
+    ):
+        _clear_pid()
+        info = {}
+    local_model = llm_profiles.local_model_name()
+    starting = bool(info.get("pid") and not running)
     return {
-        "provider": config.LLM_PROVIDER,
-        "managed": config.LLM_MANAGE,
+        "mode": profile.mode,
+        "provider": profile.provider,
+        "managed": profile.managed and config.LLM_MANAGE,
+        "local_manage": config.LLM_MANAGE,
         "autostart": config.LLM_AUTOSTART,
         "running": running,
-        "url": config.LLM_BASE_URL,
-        "model": (info.get("model") if running else None) or active_model(),
-        "pid": info.get("pid") if running else None,
+        "starting": starting,
+        "local_running": running,
+        "local_available": llm_profiles.local_available(),
+        "available_modes": list(llm_profiles.MODES),
+        "url": profile.base_url,
+        "model": profile.model,
+        "local_model": local_model,
+        "pid": info.get("pid") if (running or starting) else None,
         "bin": str(config.LLM_BIN),
         "bin_present": Path(config.LLM_BIN).exists(),
         "ctx": active_ctx(),
         "ctx_default": config.LLM_CTX,
-        "ctx_max": model_context_max(),
+        "ctx_max": model_context_max(local_model),
         "gpu_layers": config.LLM_GPU_LAYERS,
         "port": config.LLM_PORT,
         "gpu": gpu.query(),

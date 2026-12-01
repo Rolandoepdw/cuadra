@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, Play, Square, RotateCw, Cpu, Check, Info } from "lucide-react";
-import { getHealth, getLlmModels, getLlmStatus, llmAction, setLlmCtx, setLlmModel } from "@/lib/api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { RefreshCw, Cpu, Check, Info } from "lucide-react";
+import {
+  getHealth,
+  getLlmModels,
+  getLlmProviders,
+  getLlmStatus,
+} from "@/lib/api";
 import { formatBytes, formatDateTime, formatUptime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Select } from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ConfirmDialog } from "@/components/confirm_dialog";
 import type { PacingState } from "@/types/api";
+import { ModelCatalogCard } from "./model_catalog_card";
 
 export function HealthPanel() {
   const qc = useQueryClient();
@@ -23,27 +25,10 @@ export function HealthPanel() {
     queryFn: async () => ({ status: await getLlmStatus(), models: await getLlmModels() }),
     refetchInterval: 15_000,
   });
-  const [confirmAction, setConfirmAction] = useState<null | "stop" | "restart">(null);
-  const [restartTick, setRestartTick] = useState(0);
-  const ctxDefault = llm?.status.ctx_default ?? 8192;
-
-  const action = useMutation({
-    mutationFn: async ({ action }: { action: "start" | "stop" | "restart" }) => {
-      if (action === "restart") {
-        // Restart also resets the context to the default. When running,
-        // setLlmCtx restarts the engine itself; when stopped we start it after.
-        if (data?.llm.running) return setLlmCtx(ctxDefault);
-        await setLlmCtx(ctxDefault);
-        return llmAction("start");
-      }
-      return llmAction(action);
-    },
-    onSuccess: (_result, variables) => {
-      setConfirmAction(null);
-      if (variables.action === "restart") setRestartTick((tick) => tick + 1);
-      qc.invalidateQueries({ queryKey: ["health"] });
-      qc.invalidateQueries({ queryKey: ["llm"] });
-    },
+  const { data: providers } = useQuery({
+    queryKey: ["llm-providers"],
+    queryFn: getLlmProviders,
+    refetchInterval: 15_000,
   });
 
   if (error) return <p className="text-destructive">Error: {(error as Error).message}</p>;
@@ -53,6 +38,17 @@ export function HealthPanel() {
   const migrations = data.database.migrations;
   const lastMigration = migrations.length ? migrations[migrations.length - 1] : "—";
   const gpu = llm?.status.gpu ?? data.llm.gpu ?? null;
+  const activeId = providers?.active_model_id ?? null;
+  const activeProvider = activeId
+    ? providers?.providers.find((provider) =>
+        provider.models.some((model) => model.id === activeId),
+      )
+    : undefined;
+  const activeModel =
+    activeProvider?.models.find((model) => model.id === activeId)?.model_id ??
+    llm?.status.model ??
+    data.llm.model ??
+    null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -146,45 +142,18 @@ export function HealthPanel() {
         <PacingCard pacing={data.pacing} />
       </div>
 
-      <ModelCard
-        managed={data.llm.managed}
-        running={data.llm.running}
-        statusText={data.llm.status}
-        provider={data.llm.provider}
-        url={data.llm.url}
-        current={llm?.status.model ?? data.llm.model ?? null}
-        models={llm?.models.models ?? []}
-        ctx={llm?.status.ctx ?? data.llm.ctx ?? null}
-        ctxMax={llm?.status.ctx_max ?? data.llm.ctx_max ?? null}
-        ctxDefault={ctxDefault}
-        restartSignal={restartTick}
-        pending={action.isPending}
-        onStart={() => action.mutate({ action: "start" })}
-        onRestart={() => setConfirmAction("restart")}
-        onStop={() => setConfirmAction("stop")}
-      />
+      <ModelCatalogCard health={data} llm={llm} providers={providers} />
 
-      {gpu && (
+      {activeProvider?.kind === "local" && gpu && (
         <GpuCard
           gpu={gpu}
           models={llm?.models.models ?? []}
-          current={llm?.status.model ?? null}
+          current={activeModel}
           running={data.llm.running}
           memory={llm?.status.memory ?? data.llm.memory ?? null}
           processRamMib={llm?.status.process_ram_mib ?? data.llm.process_ram_mib ?? null}
         />
       )}
-
-      <ConfirmDialog
-        open={confirmAction !== null}
-        onOpenChange={(o) => !o && setConfirmAction(null)}
-        title={confirmAction === "stop" ? "Detener el LLM" : "Reiniciar el LLM"}
-        description="El bot no podrá responder mientras el motor esté detenido o reiniciando."
-        confirmLabel={confirmAction === "stop" ? "Detener" : "Reiniciar"}
-        destructive={confirmAction === "stop"}
-        loading={action.isPending}
-        onConfirm={() => confirmAction && action.mutate({ action: confirmAction })}
-      />
     </div>
   );
 }
@@ -217,208 +186,6 @@ function PacingCard({ pacing }: { pacing: PacingState }) {
             : "Próximo turno: disponible ahora"}
         </span>
       </CardContent>
-    </Card>
-  );
-}
-
-function ModelCard({
-  managed,
-  running,
-  statusText,
-  provider,
-  url,
-  current,
-  models,
-  ctx,
-  ctxMax,
-  ctxDefault,
-  restartSignal,
-  pending,
-  onStart,
-  onRestart,
-  onStop,
-}: {
-  managed: boolean;
-  running: boolean;
-  statusText: string;
-  provider: string;
-  url: string;
-  current: string | null;
-  models: { name: string; size_bytes: number; context_max?: number | null }[];
-  ctx?: number | null;
-  ctxMax?: number | null;
-  ctxDefault: number;
-  restartSignal: number;
-  pending: boolean;
-  onStart: () => void;
-  onRestart: () => void;
-  onStop: () => void;
-}) {
-  const qc = useQueryClient();
-  const [choice, setChoice] = useState("");
-  const selected = choice || current || "";
-  const changed = selected !== (current ?? "");
-  const [confirmSwitch, setConfirmSwitch] = useState(false);
-
-  const switchModel = useMutation({
-    mutationFn: (model: string) => setLlmModel(model),
-    onSuccess: () => {
-      setConfirmSwitch(false);
-      setChoice("");
-      setCtxValue(ctxDefault);
-      qc.invalidateQueries({ queryKey: ["health"] });
-      qc.invalidateQueries({ queryKey: ["llm"] });
-    },
-  });
-
-  const llmRunning = running && statusText === "ok";
-  const selectedModel = models.find((m) => m.name === selected);
-  const maxCtx = selectedModel?.context_max ?? (ctxMax && ctxMax >= 512 ? ctxMax : 32768);
-  const [ctxValue, setCtxValue] = useState<number>(ctx ?? ctxDefault);
-  const ctxChanged = ctxValue !== (ctx ?? ctxDefault);
-
-  // The server value is the source of truth: after restarting/applying (or
-  // switching model) the slider reflects it instead of keeping the draft.
-  useEffect(() => {
-    setCtxValue(ctx ?? ctxDefault);
-  }, [ctx, ctxDefault]);
-
-  useEffect(() => {
-    setCtxValue((value) => Math.min(value, maxCtx));
-  }, [maxCtx]);
-
-  // A manual restart resets the context server-side, but the value prop may
-  // not change (it was already the default), so reset the slider draft too.
-  useEffect(() => {
-    if (restartSignal === 0) return;
-    setCtxValue(ctxDefault);
-    setChoice("");
-  }, [restartSignal, ctxDefault]);
-  const setCtx = useMutation({
-    mutationFn: (value: number) => setLlmCtx(value),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["health"] });
-      qc.invalidateQueries({ queryKey: ["llm"] });
-    },
-  });
-
-  return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between">
-        <div>
-          <CardTitle>Motor LLM</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            {provider} · {current ?? "sin modelo"} · {url}
-          </p>
-        </div>
-        <Badge variant={llmRunning ? "success" : "destructive"}>
-          {running ? (statusText === "ok" ? "corriendo" : statusText) : "detenido"}
-        </Badge>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {managed && (
-          <>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-              <div className="flex flex-1 flex-col gap-2">
-                <label className="text-sm font-medium">Modelo</label>
-                <Select value={selected} onChange={(e) => setChoice(e.target.value)}>
-                  {!models.some((m) => m.name === selected) && current && (
-                    <option value={current}>{current}</option>
-                  )}
-                  {models.map((m) => (
-                    <option key={m.name} value={m.name}>
-                      {m.name} · {formatBytes(m.size_bytes)}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <Button
-                variant={changed ? "default" : "outline"}
-                disabled={!changed || pending || switchModel.isPending}
-                onClick={() => (llmRunning ? setConfirmSwitch(true) : switchModel.mutate(selected))}
-              >
-                {switchModel.isPending ? "Cambiando…" : "Cambiar modelo"}
-              </Button>
-            </div>
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-medium">Contexto (tokens)</label>
-                <span className="text-sm tabular-nums text-muted-foreground">
-                  {ctxValue.toLocaleString("es-CU")} / {maxCtx.toLocaleString("es-CU")}
-                </span>
-              </div>
-              <Slider
-                min={512}
-                max={maxCtx}
-                step={512}
-                value={ctxValue}
-                onChange={(e) => setCtxValue(Number(e.target.value))}
-                disabled={!managed || pending || setCtx.isPending}
-              />
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>512</span>
-                <span>Por defecto: {ctxDefault.toLocaleString("es-CU")}</span>
-              </div>
-            </div>
-            <Button
-              variant={ctxChanged ? "default" : "outline"}
-              disabled={!ctxChanged || pending || setCtx.isPending}
-              onClick={() => (llmRunning ? setConfirmSwitch(true) : setCtx.mutate(ctxValue))}
-            >
-              {setCtx.isPending ? "Aplicando…" : "Aplicar contexto"}
-            </Button>
-          </>
-        )}
-
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" disabled={!managed || pending} onClick={onStart}>
-            <Play />
-            Iniciar
-          </Button>
-          <Button size="sm" variant="outline" disabled={!managed || pending} onClick={onRestart}>
-            <RotateCw />
-            Reiniciar
-          </Button>
-          <Button size="sm" variant="outline" disabled={!managed || pending} onClick={onStop}>
-            <Square />
-            Detener
-          </Button>
-          {!managed && (
-            <span className="self-center text-sm text-muted-foreground">
-              (LLM externo: no gestionado por Cuadra)
-            </span>
-          )}
-        </div>
-      </CardContent>
-
-      <ConfirmDialog
-        open={confirmSwitch}
-        onOpenChange={(o) => !o && setConfirmSwitch(false)}
-        title="Cambiar modelo / contexto"
-        description={
-          changed
-            ? `Se reiniciará el motor con "${selected}" y el contexto volverá al valor por defecto (${ctxDefault.toLocaleString("es-CU")}). El bot no responderá durante el reinicio.`
-            : `Se reiniciará el motor con contexto ${ctxValue.toLocaleString("es-CU")}. El bot no responderá durante el reinicio.`
-        }
-        confirmLabel="Reiniciar y aplicar"
-        loading={switchModel.isPending || setCtx.isPending}
-        onConfirm={() => {
-          const run = async () => {
-            if (changed) {
-              // A model change resets the context to the default.
-              await switchModel.mutateAsync(selected);
-              setCtxValue(ctxDefault);
-            } else if (ctxChanged) {
-              await setCtx.mutateAsync(Number(ctxValue));
-            }
-            setConfirmSwitch(false);
-            setChoice("");
-            qc.invalidateQueries({ queryKey: ["health"] });
-            qc.invalidateQueries({ queryKey: ["llm"] });
-          };
-          void run();
-        }}
-      />
     </Card>
   );
 }
