@@ -10,7 +10,8 @@
 # Examples:
 #   .\start_cuadra.ps1                    # foreground, only this laptop
 #   .\start_cuadra.ps1 -Background        # background, log to data\logs\core.out.log
-#   .\start_cuadra.ps1 -Lan              # also reachable from the phone (needs a real PIN)
+#   .\start_cuadra.ps1 -Lan               # also reachable from the phone (needs a real PIN)
+#   .\start_cuadra.ps1 -Portfolio -LocalLlm # demo DB + local GGUF for screenshots
 #
 # A-02/A-03: the default bind is loopback. Exposing the dashboard on the LAN
 # requires an explicit -Lan and a PIN other than 0000.
@@ -20,7 +21,9 @@ param(
     [string]$BindHost = "127.0.0.1",
     [int]$Port = 8321,
     [switch]$Background,
-    [switch]$Lan
+    [switch]$Lan,
+    [switch]$Portfolio,
+    [switch]$LocalLlm
 )
 
 if ($Lan) { $BindHost = "0.0.0.0" }
@@ -32,6 +35,7 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $backend = Join-Path $root "backend"
 $python = Join-Path $backend ".venv\Scripts\python.exe"
 $script:exitCode = 0
+$savedEnv = @{}
 
 # Read the same PIN the core gets. Hard-coding 0000 made every readiness probe
 # fail as soon as the operator changed CUADRA_PIN.
@@ -60,6 +64,32 @@ $pinHeader = @{ "X-PIN" = $pin }
 try {
     if (-not (Test-Path $python)) {
         throw "No encuentro el entorno virtual en $python. Crea el venv en backend\.venv primero."
+    }
+
+    # These values belong to this launch only. Save the console's previous values
+    # and restore them in finally: a later plain `start_cuadra.ps1` in the same
+    # terminal must not silently keep the portfolio DB or the local profile.
+    $profileEnv = @(
+        "CUADRA_DB_PATH",
+        "CUADRA_LLM_MODE",
+        "CUADRA_LLM_MANAGE",
+        "CUADRA_LLM_AUTOSTART",
+        "CUADRA_LLM_LOCAL_MODEL"
+    )
+    foreach ($name in $profileEnv) {
+        $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
+    }
+    if ($Portfolio) {
+        # Portfolio/screenshot profile: a separate synthetic DB.
+        $env:CUADRA_DB_PATH = Join-Path $backend "data\portfolio.db"
+    }
+    if ($LocalLlm) {
+        # Force the local profile for this run. The remote LLM_* values from .env
+        # stay intact so the panel can switch back without restarting the core.
+        $env:CUADRA_LLM_MODE = "local"
+        $env:CUADRA_LLM_MANAGE = "1"
+        $env:CUADRA_LLM_AUTOSTART = "1"
+        $env:CUADRA_LLM_LOCAL_MODEL = "NVIDIA-Nemotron-3-Nano-4B-Q4_K_M.gguf"
     }
 
     # Never launch a second core. The instance guard would reject it and print a
@@ -121,6 +151,12 @@ try {
 
     Write-Host ""
     Write-Host "  Cuadra arrancando..." -ForegroundColor Cyan
+    if ($Portfolio) {
+        Write-Host "  Perfil:  portafolio ($env:CUADRA_DB_PATH)" -ForegroundColor DarkGray
+    }
+    if ($LocalLlm) {
+        Write-Host "  Modelo:  local ($env:CUADRA_LLM_LOCAL_MODEL)" -ForegroundColor DarkGray
+    }
     Write-Host "  Laptop:  http://127.0.0.1:$Port" -ForegroundColor Green
     if ($lanIp -and -not $isLoopback) {
         Write-Host "  Móvil:   http://${lanIp}:$Port   (misma red, PIN)" -ForegroundColor Green
@@ -184,6 +220,14 @@ try {
         Write-Host $_.ScriptStackTrace -ForegroundColor DarkGray
     }
 } finally {
+    # The child already inherited these values; do not leak them into the console.
+    foreach ($name in @($savedEnv.Keys)) {
+        if ($null -eq $savedEnv[$name]) {
+            Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+        } else {
+            Set-Item "Env:$name" $savedEnv[$name]
+        }
+    }
     Write-Host ""
     try {
         Read-Host "Pulsa Enter para cerrar" | Out-Null

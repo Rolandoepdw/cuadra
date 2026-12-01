@@ -28,10 +28,15 @@ def _load_env_file() -> None:
         os.environ.setdefault(key, value)
 
 
+# Capture a real process-level override before .env is loaded. This lets
+# `start_cuadra.ps1 -LocalLlm` force a profile for one run without rewriting the
+# operator's persisted choice in the dashboard.
+_PROCESS_LLM_MODE = os.environ.get("CUADRA_LLM_MODE", "").strip().lower()
+
 _load_env_file()
 
 DATA_DIR = Path(os.environ.get("CUADRA_DATA_DIR", BASE_DIR / "data"))
-DB_PATH = DATA_DIR / "cuadra.db"
+DB_PATH = Path(os.environ.get("CUADRA_DB_PATH", DATA_DIR / "cuadra.db"))
 PHOTOS_DIR = DATA_DIR / "fotos"
 AUDIOS_DIR = DATA_DIR / "audios"
 IMAGES_DIR = DATA_DIR / "images"
@@ -109,6 +114,15 @@ LLM_MODEL = os.environ.get("CUADRA_LLM_MODEL", "Bonsai-8B-Q1_0.gguf")
 LLM_TIMEOUT_S = float(os.environ.get("CUADRA_LLM_TIMEOUT_S", "120"))
 LLM_TEMPERATURE = float(os.environ.get("CUADRA_LLM_TEMPERATURE", "0.4"))
 
+# Active profile. The dashboard persists `llm.mode`; a real process env var
+# (for example `start_cuadra.ps1 -LocalLlm`) forces it for that run only.
+LLM_MODE_ENV = (
+    _PROCESS_LLM_MODE if _PROCESS_LLM_MODE in ("remote", "local") else ""
+)
+LLM_MODE_DEFAULT = os.environ.get("CUADRA_LLM_MODE", "remote").strip().lower()
+if LLM_MODE_DEFAULT not in ("remote", "local"):
+    LLM_MODE_DEFAULT = "remote"
+
 # Managed local llama.cpp server (see cuadra/ai/llm_server.py). When enabled,
 # Cuadra starts/stops its own server so the bot needs no external LLM app.
 LLM_MANAGE = os.environ.get("CUADRA_LLM_MANAGE", "1") == "1"
@@ -123,6 +137,13 @@ LLM_PORT = int(os.environ.get("CUADRA_LLM_PORT", "8080"))
 LLM_GPU_LAYERS = int(os.environ.get("CUADRA_LLM_GPU_LAYERS", "99"))
 LLM_CTX = int(os.environ.get("CUADRA_LLM_CTX", "16384"))
 LLM_EXTRA_ARGS = os.environ.get("CUADRA_LLM_EXTRA_ARGS", "")
+# Local profile. It is deliberately separate from the remote LLM_* values so a
+# running core can switch between both without restarting.
+LLM_LOCAL_BASE_URL = os.environ.get(
+    "CUADRA_LLM_LOCAL_BASE_URL", f"http://{LLM_HOST}:{LLM_PORT}/v1"
+).rstrip("/")
+LLM_LOCAL_API_KEY = os.environ.get("CUADRA_LLM_LOCAL_API_KEY", "")
+LLM_LOCAL_MODEL = os.environ.get("CUADRA_LLM_LOCAL_MODEL", "")
 LLM_PID_FILE = DATA_DIR / "llm_server.pid"
 LLM_LOG_FILE = LOGS_DIR / "llm.log"
 
