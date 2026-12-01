@@ -763,8 +763,8 @@ Selector
 > Estado de la fase 0 (2026-12-01): `v1-stable` creado, rama `v2` activa,
 > migraciones `027`/`028`, ledger/fold reproducible, deals, identidad CI con
 > fusión auditada, outbox idempotente, statechart/behavior tree puros, runtime
-> mínimo de turno conectado a NLU, tools de catálogo y composición v1, y contrato
-> de evaluación con 8 escenarios. Suite: 743 tests.
+> mínimo de turno conectado a NLU, tools de catálogo y composición v1, runner de
+> evaluación contra `handle_turn` y contrato con 8 escenarios. Suite: 748 tests.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
@@ -861,7 +861,8 @@ Selector
 | Archivo | Acción | Razón |
 |---|---|---|
 | `backend/tests/golden/conversations/` | Hecho | Contrato JSONL y 8 escenarios iniciales; crecer a 20–30 antes del baseline. |
-| `backend/scripts/eval_conversations.py` | En progreso | Valida e inspecciona el catálogo; la ejecución se conecta cuando exista `handle_turn` v2. |
+| `backend/scripts/eval_conversations.py` | Hecho (inicial) | Valida, inspecciona y ejecuta el catálogo con `--run` contra `handle_turn`; los checks no observables se reportan como `unsupported`. |
+| `backend/cuadra/agent/eval_runner.py` | Hecho (inicial) | Siembra fixtures, ejecuta turnos y evalúa solo expectativas observables: rechazo, handoff, tools de catálogo, venta creada y fallo visible. |
 | `backend/scripts/check_v2_gates.py` | Crear | Gates de regresión: duplicados, invención, rechazo, escalaciones, herramientas, p95, coste y CI. |
 | `backend/scripts/reconcile_v2_cutover.py` | Crear | Reconciliar ventas abiertas, escalaciones y despachos antes de encender v2. |
 | `backend/scripts/product_quality.py` | Crear | Reporte de completitud de catálogo: specs, imágenes, beneficios, garantía. |
@@ -870,6 +871,7 @@ Selector
 | `backend/tests/test_v2_deals.py` | Crear | Deal activo, cambio de canal, cierre, cancelación, carrera. |
 | `backend/tests/test_v2_identity.py` | Crear | CI normalizado, candidatos, fusión auditada, ventas abiertas, multi-canal. |
 | `backend/tests/test_v2_policy.py` | Hecho | Prioridades del árbol, estados, rechazo, objeción y cierre. |
+| `backend/tests/test_v2_eval_runner.py` | Hecho (inicial) | Ejecución de escenarios, checks soportados, `unsupported` explícito y fallo visible. |
 | `backend/tests/test_v2_behavior.py` | Pendiente | Veto/ruta detallada y `turn_decision` cuando exista el runtime. |
 | `backend/tests/test_v2_model_gateway.py` | Crear | Orden, pin, reintento, avance, último falla, deadline, presupuesto, perfil inválido. |
 | `backend/tests/test_v2_channels.py` | Crear | WhatsApp (v2.x), outbox, dedupe, ack, reconexión, identidad. |
