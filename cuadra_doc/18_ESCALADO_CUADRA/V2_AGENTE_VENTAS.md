@@ -762,7 +762,8 @@ Selector
 
 > Estado de la fase 0 (2026-12-01): `v1-stable` creado, rama `v2` activa,
 > migraciones `027`/`028`, ledger/fold reproducible, deals, identidad CI con
-> fusión auditada y contrato de evaluación con 8 escenarios. Suite: 710 tests.
+> fusión auditada, outbox idempotente y contrato de evaluación con 8 escenarios.
+> Suite: 717 tests.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
