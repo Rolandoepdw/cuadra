@@ -19,6 +19,7 @@ EVENT_TYPES = frozenset(
         "handoff_resolved",
         "sale_created",
         "conversation_closed",
+        "guardrail_violation",
     }
 )
 

@@ -58,6 +58,18 @@ class V2AdapterTests(unittest.TestCase):
                        'USD', 1.0, 'USD', 'FIXED', 3, 0, 'ACTIVE',
                        '{"garantia": "3 meses"}')"""
         )
+        self.conn.execute(
+            """INSERT INTO llm_providers
+               (id, name, kind, base_url, api_key, enabled)
+               VALUES (1, 'Modelo de prueba', 'openai',
+                       'http://model.test/v1', '', 1)"""
+        )
+        self.conn.execute(
+            """INSERT INTO llm_models
+               (id, provider_id, model_id, display_name, visible, available,
+                priority, pinned)
+               VALUES (1, 1, 'test-model', 'test-model', 1, 1, 10, 0)"""
+        )
         self.conn.commit()
 
     def _turn_input(self, text: str, key: str = "turn-1") -> TurnInput:
@@ -179,6 +191,83 @@ class V2AdapterTests(unittest.TestCase):
         self.assertIn("ANSWER_QUESTION", kwargs["extra"])
         self.assertIn("720", str(args[0]))
 
+    def _price_snapshot(self):
+        run_tools = adapters.build_tools(self.conn, self.conversation)
+        understanding = Understanding(
+            intent=Intent.PRICE,
+            product_query="laptop",
+            is_question=True,
+            needs_evidence=True,
+        )
+        return understanding, asyncio.run(
+            run_tools(TurnContext(mode=Mode.DISCOVERY), understanding)
+        )
+
+    def test_compose_retries_a_guardrail_violation_before_sending(self):
+        understanding, snapshot = self._price_snapshot()
+        compose_mock = AsyncMock(
+            side_effect=[
+                "La Laptop cuesta 999 USD.",
+                "La Laptop cuesta 720 USD.",
+            ]
+        )
+        with patch("cuadra.ai.llm.compose", new=compose_mock):
+            compose = adapters.build_compose(
+                self.conn, self.conversation, "cuanto cuesta la laptop"
+            )
+            reply = asyncio.run(
+                compose(
+                    TurnContext(mode=Mode.DISCOVERY),
+                    understanding,
+                    Decision(
+                        mode_before=Mode.DISCOVERY,
+                        mode_after=Mode.DISCOVERY,
+                        move=Move.ANSWER_QUESTION,
+                        reason="direct question",
+                    ),
+                    snapshot,
+                )
+            )
+        self.assertEqual(reply, "La Laptop cuesta 720 USD.")
+        self.assertEqual(compose_mock.await_count, 2)
+        self.assertIn(
+            "REGLAS", compose_mock.await_args_list[1].kwargs["extra"].upper()
+        )
+        types = [event["type"] for event in events.list_events(self.conn, self.conversation_id)]
+        self.assertIn("guardrail_violation", types)
+
+    def test_compose_fails_closed_after_the_second_violation(self):
+        understanding, snapshot = self._price_snapshot()
+        compose_mock = AsyncMock(
+            side_effect=["La Laptop cuesta 999 USD.", "La Laptop cuesta 888 USD."]
+        )
+        with patch("cuadra.ai.llm.compose", new=compose_mock):
+            compose = adapters.build_compose(
+                self.conn, self.conversation, "cuanto cuesta la laptop"
+            )
+            with self.assertRaises(adapters.GuardrailViolation):
+                asyncio.run(
+                    compose(
+                        TurnContext(mode=Mode.DISCOVERY),
+                        understanding,
+                        Decision(
+                            mode_before=Mode.DISCOVERY,
+                            mode_after=Mode.DISCOVERY,
+                            move=Move.ANSWER_QUESTION,
+                            reason="direct question",
+                        ),
+                        snapshot,
+                    )
+                )
+        self.assertEqual(compose_mock.await_count, 2)
+        violations = [
+            event
+            for event in events.list_events(self.conn, self.conversation_id)
+            if event["type"] == "guardrail_violation"
+        ]
+        self.assertEqual(len(violations), 2)
+        self.assertEqual(violations[-1]["payload"]["stage"], "failed")
+
     def test_runtime_with_real_adapters_answers_with_catalog_evidence(self):
         classify = AsyncMock(
             return_value=self._intent(
@@ -212,6 +301,68 @@ class V2AdapterTests(unittest.TestCase):
         self.assertEqual(
             types, ["message_inbound", "state_changed", "message_outbound"]
         )
+
+    def test_runtime_uses_the_catalog_model_and_records_both_attempts(self):
+        nlu = (
+            '{"intencion":"consulta_precio","producto":"laptop",'
+            '"datos_faltantes":[],"confianza":0.95,"cantidad":null}'
+        )
+        chat = AsyncMock(side_effect=[nlu, "La Laptop cuesta 720 USD."])
+        understand, run_tools, compose_turn = adapters.build_adapters(
+            self.conn, self.conversation, "cuanto cuesta la laptop"
+        )
+        with patch("cuadra.ai.llm.chat", new=chat):
+            result = asyncio.run(
+                handle_turn(
+                    self.conn,
+                    self._turn_input("cuanto cuesta la laptop"),
+                    understand=understand,
+                    run_tools=run_tools,
+                    compose=compose_turn,
+                )
+            )
+        self.assertEqual(result.decision.move, Move.ANSWER_QUESTION)
+        attempts = self.conn.execute(
+            "SELECT model_id, ok FROM llm_attempts ORDER BY id"
+        ).fetchall()
+        self.assertEqual(
+            [(row["model_id"], row["ok"]) for row in attempts],
+            [("test-model", 1), ("test-model", 1)],
+        )
+
+    def test_runtime_guardrail_failure_does_not_enqueue(self):
+        classify = AsyncMock(
+            return_value=self._intent(
+                intencion="consulta_precio", producto="laptop", confianza=0.95
+            )
+        )
+        compose = AsyncMock(
+            side_effect=["La Laptop cuesta 999 USD.", "La Laptop cuesta 888 USD."]
+        )
+        understand, run_tools, compose_turn = adapters.build_adapters(
+            self.conn, self.conversation, "cuanto cuesta la laptop"
+        )
+        with (
+            patch("cuadra.ai.llm.classify_light", new=classify),
+            patch("cuadra.ai.llm.compose", new=compose),
+        ):
+            with self.assertRaises(adapters.GuardrailViolation):
+                asyncio.run(
+                    handle_turn(
+                        self.conn,
+                        self._turn_input("cuanto cuesta la laptop"),
+                        understand=understand,
+                        run_tools=run_tools,
+                        compose=compose_turn,
+                    )
+                )
+        self.assertEqual(outbox.list_outbox(self.conn), [])
+        types = [
+            event["type"]
+            for event in events.list_events(self.conn, self.conversation_id)
+        ]
+        self.assertEqual(types.count("guardrail_violation"), 2)
+        self.assertNotIn("message_outbound", types)
 
     def test_runtime_with_real_adapters_hands_off_when_the_catalog_has_no_match(self):
         classify = AsyncMock(

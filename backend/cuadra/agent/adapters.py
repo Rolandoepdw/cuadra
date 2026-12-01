@@ -13,14 +13,17 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from cuadra import config
-from cuadra.ai import llm
+from cuadra.ai import guardrails, llm, prompts
 from cuadra.ai.context import ContextBuilder, build_nlu_messages
 from cuadra.ai.tools import base as tools_base
 from cuadra.ai.tools import catalog as catalog_tools
 from cuadra.ai.tools import escalations as escalations_tools
 from cuadra.ai.tools import memory as memory_tools
 from cuadra.ai.tools import sales as sales_tools
+from cuadra.ai.turn.guards import _guard_context
+from cuadra.agent import events, model_gateway
 from cuadra.agent.contracts import Intent, TurnContext, Understanding
+from cuadra.agent.errors import GuardrailViolation
 from cuadra.agent.runtime import ToolSnapshot
 from cuadra.domain import catalog, conversations
 
@@ -95,8 +98,14 @@ def build_understand(conn, conversation):
             conn, int(conversation["id"]), limit=config.HISTORY_WINDOW
         )
         messages = build_nlu_messages(history, text)
+        send = model_gateway.chat_fn(
+            conn, conversation_id=int(conversation["id"])
+        )
         intent = await llm.classify_light(
-            messages, text, conversation_id=int(conversation["id"])
+            messages,
+            text,
+            conversation_id=int(conversation["id"]),
+            chat_fn=send,
         )
         return map_intent(intent, text)
 
@@ -208,6 +217,12 @@ def build_compose(conn, conversation, text: str):
             for row in tools.data.get("candidates") or []
             if isinstance(row, dict) and row.get("id") != product_id
         ]
+        guard_context = _guard_context(
+            product,
+            candidates,
+            legacy_context,
+            product_source="intent",
+        )
         messages, _ = ContextBuilder(
             conn,
             conversation,
@@ -226,12 +241,43 @@ def build_compose(conn, conversation, text: str):
             "No afirmes nada que no esté en la evidencia; si falta un dato, "
             "dilo y ofrece verificarlo."
         )
-        return await llm.compose(
+        send = model_gateway.chat_fn(
+            conn, conversation_id=int(conversation["id"])
+        )
+
+        def _record(stage: str, reason: str) -> None:
+            events.append_event(
+                conn,
+                int(conversation["id"]),
+                "guardrail_violation",
+                {"reason": reason, "stage": stage, "move": decision.move.value},
+                actor="system",
+            )
+
+        reply = await llm.compose(
             messages,
             text,
             extra=extra,
             conversation_id=int(conversation["id"]),
+            chat_fn=send,
         )
+        ok, reason = guardrails.validate_reply(reply, guard_context)
+        if ok:
+            return reply
+        _record("retry", reason)
+        correction = f"{extra}\n{prompts.GUARDRAIL_CORRECTION}"
+        reply = await llm.compose(
+            messages,
+            text,
+            extra=correction,
+            conversation_id=int(conversation["id"]),
+            chat_fn=send,
+        )
+        ok, reason = guardrails.validate_reply(reply, guard_context)
+        if ok:
+            return reply
+        _record("failed", reason)
+        raise GuardrailViolation(reason)
 
     return compose
 

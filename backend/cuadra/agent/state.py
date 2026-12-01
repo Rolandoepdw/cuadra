@@ -71,6 +71,9 @@ def apply_event(current: dict, event: dict) -> dict:
         # The deal/sale domain remains authoritative; the policy emits the exact
         # stage change separately.
         pass
+    elif kind == "guardrail_violation":
+        # Audit-only: the reply was rejected, so conversation state is unchanged.
+        pass
     else:  # pragma: no cover — append_event validates the catalog
         raise ValueError(f"unknown event type: {kind}")
 

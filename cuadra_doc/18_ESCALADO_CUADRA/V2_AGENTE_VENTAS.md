@@ -758,13 +758,15 @@ Selector
 | `backend/migrations/026_llm_providers.sql` | Hecho | Catálogo v1 `llm_providers` y `llm_models`; base del selector y de los intentos v2. |
 | `backend/migrations/027_v2_state.sql` | Hecho | `conversation_events`, `conversation_state`, `deals`, `turn_decisions`, `llm_attempts`, `llm_usage`, `alerts`, `channel_threads`, `customer_ci`, `customer_merge_candidates`, `feature_flags`, `outbox`. |
 | `backend/migrations/028_v2_deal_links.sql` | Hecho | Enlaza `sales` y `escalations` con `deals`; el dominio financiero sigue siendo la autoridad. |
-| `backend/migrations/029_v2_cutover.sql` | Pendiente | Añadir `engine`, `engine_version`, `state_version`, `model_profile` a conversaciones/deals/turnos; índices; backfill de v1; columnas de engine/lease en jobs. |
+| `backend/migrations/029_v2_model_priority.sql` | Hecho | Añade `priority` y `pinned` a `llm_models`; un solo pin y orden estable para el gateway. |
+| `backend/migrations/030_v2_cutover.sql` | Pendiente | Añadir `engine`, `engine_version`, `state_version`, `model_profile` a conversaciones/deals/turnos; índices; backfill de v1; columnas de engine/lease en jobs. |
 
 > Estado de la fase 0 (2026-12-01): `v1-stable` creado, rama `v2` activa,
 > migraciones `027`/`028`, ledger/fold reproducible, deals, identidad CI con
 > fusión auditada, outbox idempotente, statechart/behavior tree puros, runtime
-> mínimo de turno conectado a NLU, tools de catálogo y composición v1, runner de
-> evaluación contra `handle_turn` y contrato con 8 escenarios. Suite: 748 tests.
+> mínimo de turno conectado a NLU, tools de catálogo y composición v1, gateway
+> ordenado con pin/deadline/intentos, guardrails de composición, runner de
+> evaluación contra `handle_turn` y contrato con 8 escenarios. Suite: 760 tests.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
@@ -801,9 +803,9 @@ Selector
 | `backend/cuadra/agent/moves.py` | Pendiente | Precondiciones/efectos por movimiento; el catálogo `Move` ya vive en `contracts.py`. |
 | `backend/cuadra/agent/playbook.py` | Crear | Etapas comerciales, objetivos, objeciones y límites de descuento. |
 | `backend/cuadra/agent/prompts.py` | Crear | Prompts v2 para entender, proponer movimiento y redactar; no mezclar con prompts v1. |
-| `backend/cuadra/agent/composer.py` | Crear | Composición y guardrails; movimientos sin LLM solo cuando el contrato lo permite y nunca para simular un modelo caído. |
+| `backend/cuadra/agent/composer.py` | Pendiente | Extraer a un módulo propio la composición/guardrails que hoy vive en `adapters.py`, cuando el gateway tenga prompts v2. |
 | `backend/cuadra/agent/runtime.py` | Hecho (mínimo) | Orquesta ledger, fold, policy, tools inyectadas, composición y outbox. |
-| `backend/cuadra/agent/adapters.py` | Hecho (transitorio) | Puente al NLU, tools de catálogo y composición v1; lo reemplaza el gateway v2 y los prompts propios. |
+| `backend/cuadra/agent/adapters.py` | Hecho (transitorio) | Puente al NLU, tools de catálogo y composición v1; usa el gateway v2 y valida la respuesta con guardrails antes de encolarla. |
 | `backend/cuadra/ai/orchestrator.py` | Modificar | Selección de engine v1/v2; no duplicar lógica; v1 queda como legacy. |
 | `backend/cuadra/ai/handlers.py` | Modificar | `process_turn` v2, `send_message` por outbox, `tcp_process` v2, `dispatch_sale` con deal. |
 | `backend/cuadra/ai/guardrails.py` | Modificar | Rule IDs, etapa, intento, contrato; validación de `TurnUnderstanding` y `MoveProposal`. |
@@ -813,7 +815,7 @@ Selector
 
 | Archivo | Acción | Razón |
 |---|---|---|
-| `backend/cuadra/agent/model_gateway.py` | Crear | Lista ordenada, pin del administrador, deadline global, reintento/avance, certificación, presupuesto; sin fallback. |
+| `backend/cuadra/agent/model_gateway.py` | Hecho (inicial) | Lista ordenada por pin/prioridad, deadline global, avance y registro de intentos. Faltan certificación, presupuesto y edición desde el dashboard. |
 | `backend/cuadra/ai/llm.py` | Modificar | Transporte y headers; la lista y los intentos viven en el gateway. |
 | `backend/cuadra/ai/queue.py` | Modificar | Jobs con engine/lease, edad de cola, reintentos, FAILED inspeccionable, no duplicar. |
 | `backend/cuadra/ai/llm_server.py` | Modificar | Estado de modelo local y salud; no arrancar si el perfil es remoto. |
@@ -873,7 +875,8 @@ Selector
 | `backend/tests/test_v2_policy.py` | Hecho | Prioridades del árbol, estados, rechazo, objeción y cierre. |
 | `backend/tests/test_v2_eval_runner.py` | Hecho (inicial) | Ejecución de escenarios, checks soportados, `unsupported` explícito y fallo visible. |
 | `backend/tests/test_v2_behavior.py` | Pendiente | Veto/ruta detallada y `turn_decision` cuando exista el runtime. |
-| `backend/tests/test_v2_model_gateway.py` | Crear | Orden, pin, reintento, avance, último falla, deadline, presupuesto, perfil inválido. |
+| `backend/tests/test_v2_model_gateway.py` | Hecho (inicial) | Orden, pin, avance, último falla, deadline, catálogo vacío y registro de intentos. Faltan presupuesto y certificación. |
+| `backend/tests/test_v2_adapters.py` | Hecho | NLU/tools/composición reales, gateway extremo a extremo, guardrails y fallo sin outbox. |
 | `backend/tests/test_v2_channels.py` | Crear | WhatsApp (v2.x), outbox, dedupe, ack, reconexión, identidad. |
 | `backend/tests/test_v2_observability.py` | Crear | `trace_id`, intentos, alertas, salud, readiness. |
 | `backend/tests/test_v2_cutover.py` | Crear | Flags, cohorte, rollback, jobs viejos, reconciliación. |
