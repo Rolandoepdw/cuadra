@@ -114,8 +114,8 @@ function stateToRows(
       before: zones(before.delivery_zone_ids ?? []),
       after: zones(after.delivery_zone_ids ?? []),
       changed:
-        JSON.stringify([...before.delivery_zone_ids].sort()) !==
-        JSON.stringify([...after.delivery_zone_ids].sort()),
+        JSON.stringify([...(before.delivery_zone_ids ?? [])].sort()) !==
+        JSON.stringify([...(after.delivery_zone_ids ?? [])].sort()),
     },
   ];
   return rows;
