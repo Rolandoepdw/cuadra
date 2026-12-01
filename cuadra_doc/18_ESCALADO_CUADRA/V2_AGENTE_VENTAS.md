@@ -1,8 +1,8 @@
 # Cuadra v2 — Agente de ventas multicanal
 
 * **Autor:** Rolandoepdw
-* **Estado:** Proposed — revisado 2026-11-30; pendiente de instrucción para implementar
-* **Fecha:** 2026-11-30
+* **Estado:** En implementación — fase 0, rama `v2`; v1 congelada en `v1-stable`
+* **Fecha:** 2026-12-01
 
 --------------------------------------------------------------------------------
 
@@ -755,8 +755,12 @@ Selector
 
 | Archivo | Acción | Razón |
 |---|---|---|
-| `backend/migrations/026_v2_state.sql` | Crear | Tablas nuevas: `conversation_events`, `conversation_state`, `deals`, `turn_decisions`, `llm_attempts`, `llm_usage`, `alerts`, `channel_threads`, `llm_profiles`, `customer_ci`, `customer_merge_candidates`, `feature_flags`, `outbox`. |
-| `backend/migrations/027_v2_cutover.sql` | Crear | Añadir `engine`, `engine_version`, `state_version`, `model_profile` a conversaciones/deals/turnos; índices; backfill de v1; columnas de engine/lease en jobs. |
+| `backend/migrations/026_llm_providers.sql` | Hecho | Catálogo v1 `llm_providers` y `llm_models`; base del selector y de los intentos v2. |
+| `backend/migrations/027_v2_state.sql` | Hecho | `conversation_events`, `conversation_state`, `deals`, `turn_decisions`, `llm_attempts`, `llm_usage`, `alerts`, `channel_threads`, `customer_ci`, `customer_merge_candidates`, `feature_flags`, `outbox`. |
+| `backend/migrations/028_v2_cutover.sql` | Pendiente | Añadir `engine`, `engine_version`, `state_version`, `model_profile` a conversaciones/deals/turnos; índices; backfill de v1; columnas de engine/lease en jobs. |
+
+> Estado de la fase 0 (2026-12-01): `v1-stable` creado, rama `v2` activa y
+> migración `027_v2_state.sql` aplicada de forma aditiva. Suite: 693 tests.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
