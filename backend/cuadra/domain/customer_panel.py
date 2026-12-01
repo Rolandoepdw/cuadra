@@ -1354,6 +1354,43 @@ def merge(conn, from_id: int, into_id: int, *, reason: str | None = None) -> dic
             "UPDATE customer_channels SET customer_id = ? WHERE customer_id = ?",
             (into_id, from_id),
         )
+        # v2 identity and commercial focus move with the customer.
+        conn.execute(
+            "UPDATE channel_threads SET customer_id = ? WHERE customer_id = ?",
+            (into_id, from_id),
+        )
+        conn.execute(
+            "UPDATE deals SET customer_id = ? WHERE customer_id = ?",
+            (into_id, from_id),
+        )
+        for ci in conn.execute(
+            "SELECT * FROM customer_ci WHERE customer_id = ?", (from_id,)
+        ).fetchall():
+            existing = conn.execute(
+                """SELECT * FROM customer_ci
+                    WHERE customer_id = ? AND normalized = ?""",
+                (into_id, ci["normalized"]),
+            ).fetchone()
+            if existing is None:
+                conn.execute(
+                    "UPDATE customer_ci SET customer_id = ?, updated_at = ? WHERE id = ?",
+                    (into_id, stamp, ci["id"]),
+                )
+            else:
+                conn.execute(
+                    """UPDATE customer_ci
+                          SET verified = MAX(verified, ?), updated_at = ?
+                        WHERE id = ?""",
+                    (ci["verified"], stamp, existing["id"]),
+                )
+                conn.execute("DELETE FROM customer_ci WHERE id = ?", (ci["id"],))
+        conn.execute(
+            """UPDATE customer_merge_candidates
+                  SET status = 'MERGED', resolved_at = ?
+                WHERE (source_customer_id = ? OR target_customer_id = ?)
+                  AND status IN ('OPEN', 'APPROVED')""",
+            (stamp, from_id, from_id),
+        )
 
         # Contacts share a UNIQUE(kind, normalized): keep the target's row.
         for row in customers.contacts_for(conn, from_id):

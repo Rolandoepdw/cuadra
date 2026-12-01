@@ -757,11 +757,12 @@ Selector
 |---|---|---|
 | `backend/migrations/026_llm_providers.sql` | Hecho | Catálogo v1 `llm_providers` y `llm_models`; base del selector y de los intentos v2. |
 | `backend/migrations/027_v2_state.sql` | Hecho | `conversation_events`, `conversation_state`, `deals`, `turn_decisions`, `llm_attempts`, `llm_usage`, `alerts`, `channel_threads`, `customer_ci`, `customer_merge_candidates`, `feature_flags`, `outbox`. |
-| `backend/migrations/028_v2_cutover.sql` | Pendiente | Añadir `engine`, `engine_version`, `state_version`, `model_profile` a conversaciones/deals/turnos; índices; backfill de v1; columnas de engine/lease en jobs. |
+| `backend/migrations/028_v2_deal_links.sql` | Hecho | Enlaza `sales` y `escalations` con `deals`; el dominio financiero sigue siendo la autoridad. |
+| `backend/migrations/029_v2_cutover.sql` | Pendiente | Añadir `engine`, `engine_version`, `state_version`, `model_profile` a conversaciones/deals/turnos; índices; backfill de v1; columnas de engine/lease en jobs. |
 
 > Estado de la fase 0 (2026-12-01): `v1-stable` creado, rama `v2` activa,
-> migración `027_v2_state.sql`, ledger/fold reproducible y contrato de evaluación
-> con 8 escenarios. Suite: 701 tests.
+> migraciones `027`/`028`, ledger/fold reproducible, deals, identidad CI con
+> fusión auditada y contrato de evaluación con 8 escenarios. Suite: 710 tests.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
