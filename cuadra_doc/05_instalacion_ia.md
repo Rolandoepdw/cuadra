@@ -75,8 +75,9 @@ backend\.venv\Scripts\python.exe -m pip install "av<19"
 ### 3.1 Dónde viven
 
 Todos en `backend/models/` (en `.gitignore`; el binario no se versiona). Cuadra
-elige modelo por, en orden: `CUADRA_LLM_MODEL_PATH` → `CUADRA_LLM_MODEL` (nombre en
-`backend/models/`) → el primer `.gguf` que encuentre.
+elige el modelo **local** por, en orden: `CUADRA_LLM_MODEL_PATH` →
+`CUADRA_LLM_LOCAL_MODEL` (nombre en `backend/models/`) → el primer `.gguf` que
+encuentre. `CUADRA_LLM_MODEL` es el modelo del perfil **remoto**, no el local.
 
 ### 3.2 Traer un modelo nuevo
 
@@ -89,14 +90,14 @@ cd backend
 
 O simplemente copia cualquier `.gguf` a `backend\models\`.
 
-### 3.3 Modelo por defecto: `CUADRA_LLM_MODEL` (el nombre debe existir)
+### 3.3 Modelo local por defecto: `CUADRA_LLM_LOCAL_MODEL`
 
 El default histórico del código es `Bonsai-8B-Q1_0.gguf`, pero **ese archivo ya
 no está instalado**. Si el nombre configurado no existe, `llm_server` usa el
 primer `.gguf` de `backend/models/`. En la laptop actual eso es
 `NVIDIA-Nemotron-3-Nano-4B-Q4_K_M.gguf` (~2.64 GB). Medido a 8K: ~2.6 GB de VRAM; a 16K (default actual): ~2.86 GB y ~227 MiB libres.
-Configura `CUADRA_LLM_MODEL` explícitamente para no depender del orden del
-directorio.
+Configura `CUADRA_LLM_LOCAL_MODEL` explícitamente para no depender del orden del
+directorio. El perfil remoto usa `CUADRA_LLM_MODEL` y su propia URL/API key.
 
 Datos del bake-off (histórico, ver `06_bakeoff_modelos.md`):
 
@@ -109,22 +110,33 @@ Datos del bake-off (histórico, ver `06_bakeoff_modelos.md`):
 | Qwen3.5-2B-Q4             | 1.18 GB | 7/7  | 96    | ~1.45 GB |
 | Bonsai-4B-Q1_0            | 0.53 GB | 5/7  | 100   | ~1.86 GB |
 
-### 3.4 Cambiar de modelo en cualquier momento
+### 3.4 Cambiar de modelo o de perfil en cualquier momento
 
 No hace falta tocar código. En orden de comodidad:
 
 ```powershell
 # 1) Por variable de entorno (aplica al próximo arranque / al reiniciar el server)
-$env:CUADRA_LLM_MODEL = "Nemotron-3-Nano-4B-Q4_K_M.gguf"
+$env:CUADRA_LLM_LOCAL_MODEL = "Nemotron-3-Nano-4B-Q4_K_M.gguf"
 
-# 2) Por CLI del supervisor (arranca/reinicia con otro modelo)
+# 2) Por CLI del supervisor (arranca/reinicia con otro modelo local)
 cd backend
 .\scripts\start_llm.ps1 -Model Nemotron-3-Nano-4B-Q4_K_M.gguf
 .\.venv\Scripts\python.exe -m cuadra.ai.llm_server restart --model <nombre>
 
-# 3) Por API (el dashboard lo usará desde la interfaz)
+# 3) Por API (el dashboard lo usa desde la interfaz)
 POST /api/llm/restart   { "model": "Nemotron-3-Nano-4B-Q4_K_M.gguf" }
 ```
+
+En el panel **Salud → Motor LLM** eliges un único modelo activo desde un selector
+agrupado por proveedor. La elección se guarda en `settings.llm.active_model_id`;
+antes de activar un modelo remoto, el core prueba el endpoint y no cambia si la
+API key o la URL fallan.
+
+En **Salud → Proveedores** puedes crear y editar proveedores, poner alias, cargar
+su catálogo (`/v1/models` para OpenAI-compatible, `/api/tags` para Ollama) y
+decidir qué modelos aparecen en el selector. `llama.cpp` figura como proveedor
+local con los GGUF de `backend/models/`. La key queda en SQLite local y la API
+solo devuelve `api_key_set`.
 
 ## 4. Servidor gestionado por Cuadra
 
@@ -223,16 +235,20 @@ backend/data/
 
 | Variable                    | Default                             | Uso                                    |
 | --------------------------- | ----------------------------------- | -------------------------------------- |
-| `CUADRA_LLM_PROVIDER`       | `openai`                            | `openai` \| `ollama`                   |
-| `CUADRA_LLM_BASE_URL`       | `http://127.0.0.1:8080/v1`          | Endpoint del server (`.../v1` en openai) |
-| `CUADRA_LLM_API_KEY`        | vacío                               | `--api-key` / `Authorization: Bearer`  |
-| `CUADRA_LLM_MODEL`          | `Bonsai-8B-Q1_0.gguf` (histórico; si no existe, primer `.gguf`) | Modelo por defecto |
-| `CUADRA_LLM_MODEL_PATH`     | vacío                               | Ruta explícita a un `.gguf`            |
+| `CUADRA_LLM_MODE`           | `remote` (o el último del panel)    | Perfil activo: `remote` \| `local`     |
+| `CUADRA_LLM_PROVIDER`       | `openai`                            | `openai` \| `ollama` (perfil remoto)   |
+| `CUADRA_LLM_BASE_URL`       | `http://127.0.0.1:8080/v1`          | Endpoint del perfil **remoto**         |
+| `CUADRA_LLM_API_KEY`        | vacío                               | API key del perfil **remoto**          |
+| `CUADRA_LLM_MODEL`          | `Bonsai-8B-Q1_0.gguf` (histórico)   | Modelo del perfil **remoto**           |
+| `CUADRA_LLM_LOCAL_BASE_URL` | `http://127.0.0.1:8080/v1`          | Endpoint del perfil local              |
+| `CUADRA_LLM_LOCAL_MODEL`    | vacío (primer `.gguf` si falta)     | Modelo del perfil local                |
+| `CUADRA_LLM_LOCAL_API_KEY`  | vacío                               | API key del `llama-server` local       |
+| `CUADRA_LLM_MODEL_PATH`     | vacío                               | Ruta explícita a un `.gguf` local      |
 | `CUADRA_LLM_MODELS_DIR`     | `backend/models`                    | Carpeta de modelos                     |
 | `CUADRA_LLM_TIMEOUT_S`      | `120`                               | Timeout de una llamada al LLM          |
 | `CUADRA_LLM_TEMPERATURE`    | `0.4`                               | Temperatura de redacción               |
-| `CUADRA_LLM_MANAGE`         | `1`                                 | Cuadra gestiona su propio server       |
-| `CUADRA_LLM_AUTOSTART`      | `1`                                 | Arrancarlo solo al iniciar             |
+| `CUADRA_LLM_MANAGE`         | `1`                                 | Permite gestionar el motor local       |
+| `CUADRA_LLM_AUTOSTART`      | `1`                                 | Arranca local al inicio si el perfil es `local` |
 | `CUADRA_LLM_BIN`            | `backend/tools/llamacpp/llama-server.exe` | Binario del server               |
 | `CUADRA_LLM_HOST` / `_PORT` | `127.0.0.1` / `8080`                | Host/puerto del server                 |
 | `CUADRA_LLM_GPU_LAYERS`     | `99`                                | Capas en GPU (`-ngl`)                  |

@@ -1,30 +1,59 @@
 # Cuadra v2 — Agente de ventas multicanal
 
 * **Autor:** Rolandoepdw
-* **Estado:** Proposed
+* **Estado:** Proposed — revisado 2026-11-30; pendiente de instrucción para implementar
 * **Fecha:** 2026-11-30
 
 --------------------------------------------------------------------------------
 
 ## Overview
 
-Cuadra v2 es un agente de ventas para Telegram y WhatsApp. Su trabajo es
-descubrir la necesidad del cliente, recomendar un producto, manejar objeciones,
-cerrar el pedido, coordinar la entrega con el TCP y hacer seguimiento. No es un
-chatbot de catálogo: es una capa de venta sobre el dominio transaccional que ya
-existe.
+Cuadra v2 es un agente de ventas para Telegram y, después de validar el core,
+WhatsApp. Su trabajo es descubrir la necesidad del cliente, recomendar un
+producto, manejar objeciones, cerrar el pedido, coordinar la entrega con el TCP y
+hacer seguimiento. No es un chatbot de catálogo: es una capa de venta sobre el
+dominio transaccional que ya existe.
 
-La v2 se construye dentro del repositorio actual. El dominio —precios, stock,
-ventas, comisiones, cancelaciones— sigue siendo determinista. El modelo de
-lenguaje entiende, propone y redacta; no decide el dinero ni el stock. Un solo
-modelo primario atiende el turno, con una cadena de disponibilidad y presupuesto.
+La v2 es una **reescritura completa del runtime del agente** dentro del
+repositorio actual. Se reemplazan la máquina de estados implícita, la política
+repartida y la orquestación; se conserva el dominio transaccional —precios,
+stock, ventas, comisiones, cancelaciones— con un contrato explícito. No se crea
+un repositorio nuevo.
+
+El modelo de lenguaje entiende, propone y redacta; no decide el dinero ni el
+stock. Un solo modelo activo atiende todas las tareas, elegido de una **lista
+ordenada y configurable** que incluye local y remoto desde el día 0. No hay
+routing por tarea ni fallback silencioso: se reintenta la entrada actual con los
+parámetros estándar del contrato y, si sigue fallando, se avanza a la siguiente;
+si falla la última, el turno falla. El administrador puede fijar el modelo de
+inicio; si ese modelo falla, se continúa según la prioridad.
+
 El estado de la conversación y del deal se deriva de un ledger de eventos; el
 statechart y el behavior tree son componentes puros de decisión, no escritores
 de estado.
 
-WhatsApp entra desde v2.0 como canal 1:1, con línea exclusiva y adaptador
-Baileys. La difusión a grupos de WhatsApp queda para v2.x, cuando el resto del
-sistema esté estable.
+Telegram es el canal de v2.0. WhatsApp 1:1 se implementa en v2.x, después de
+validar el core en Telegram; la arquitectura de canales queda preparada como
+pieza aislada. La difusión a grupos de WhatsApp queda para una fase posterior.
+
+### Decisión de alcance (2026-11-30)
+
+- **Reescritura completa, no parche incremental:** se reescribe el runtime del
+  agente, la política, el estado y la evaluación. El dominio transaccional se
+  reutiliza con contrato y pruebas.
+- **Telegram primero:** v2.0 valida ventas, escalaciones, TCP y operación en
+  Telegram. WhatsApp 1:1 es v2.x; grupos, después.
+- **Un solo modelo para todas las tareas:** lista ordenada editable con
+  proveedor, modelo, API key y prioridad. El administrador puede fijar el modelo
+  de inicio.
+- **Sin fallback:** no hay modelo de respaldo por tarea ni plantilla que simule
+  al modelo. Se reintenta y se avanza por la lista; si falla la última entrada,
+  el turno falla y se alerta.
+- **CI como identidad de fusión:** el CI normalizado es la clave para unir
+  clientes entre canales. Pueden coexistir dos clientes hasta que se fusionen por
+  CI o desde el dashboard; la fusión queda auditada.
+- **Evaluación desde el día 0:** catálogo reutilizable de conversaciones,
+  baseline, gates, rúbrica de calidad y corridas con modelo local y remoto.
 
 ## The Problem
 
@@ -57,40 +86,55 @@ como transporte con un adaptador aislado, no como lógica de negocio.
 - **Estado de deal:** un deal por cliente y producto, con etapa, cantidad,
   objeciones y estado de venta; la conversación apunta al deal activo y puede
   cambiar de canal sin perderlo.
+- **Identidad por CI:** cada cliente tiene un CI normalizado y verificado; el CI
+  es la clave de fusión entre canales. Pueden coexistir dos clientes hasta que se
+  fusionen por CI o desde el dashboard, con auditoría y sin pérdida de ventas,
+  conversaciones ni contactos.
 - **Política no lineal:** statechart puro para modos y behavior tree puro de
   6–8 hojas para elegir el siguiente movimiento; ambos trazados en
   `turn_decision`.
 - **Venta consultiva:** descubrimiento, recomendación, objeciones, cierre y
   seguimiento; una pregunta a la vez; sin presión deshonesta.
-- **WhatsApp 1:1:** adaptador Baileys con línea exclusiva, outbox idempotente,
-  dueño único de sesión, identidad `(channel, account_id, thread_id)` y runbook
-  de pareo/relink/ban.
-- **Disponibilidad de modelo:** un modelo activo por deal; cadena versionada
-  free→free→pago→pago→local→plantilla; deadline global; presupuesto y ledger de
-  coste; sin cambio de modelo a mitad de una compra.
+- **WhatsApp 1:1 (v2.x):** adaptador Baileys con línea exclusiva, outbox
+  idempotente, dueño único de sesión, identidad
+  `(channel, account_id, thread_id)` y runbook de pareo/relink/ban. Se implementa
+  después de validar el core en Telegram; la interfaz de canal queda aislada.
+- **Modelo único con lista ordenada:** un modelo activo para todas las tareas;
+  lista configurable con proveedor, modelo, API key y prioridad, con local y
+  remoto desde el día 0; el administrador puede fijar el modelo de inicio.
+  Reintento con parámetros estándar y avance por prioridad; si falla la última
+  entrada, el turno falla. Sin fallback silencioso ni cambio dentro de una
+  generación.
 - **Observabilidad operativa:** `trace_id` end-to-end, intentos de proveedor,
   transiciones, salud de canales, alertas accionables, edad de cola y captura de
   debug opt-in.
 - **Cutover seguro:** flag por conversación/deal, canary, reconciliación de
   ventas/escalaciones abiertas, jobs con engine/lease y rollback probado.
-- **Evaluación:** 10 escenarios de gate con aserciones de estado/DB y 30–50
-  nightly; manifiesto por corrida; juez solo para tono.
-- **Documentación canónica:** arquitectura, runbook, ADR y guía de evaluación;
-  el resto queda fechado y archivado.
+- **Evaluación reutilizable:** catálogo amplio de conversaciones con fixtures
+  sintéticos y aserciones de estado/DB; baseline por modelo; gates de regresión;
+  métricas de herramientas end-to-end y rúbrica de calidad; manifiesto por
+  corrida.
+- **Documentación canónica:** arquitectura, runbook, ADR, evaluación y perfil de
+  portafolio; el resto queda fechado y archivado.
 
 ## Non-Goals
 
-- Repo nuevo o reescritura total.
+- Crear un repositorio nuevo. La reescritura del runtime ocurre dentro de este
+  repositorio y reutiliza el dominio transaccional.
 - Microservicios en v2.0.
 - Modelo de decisión especializado (`d1-2B` u otro).
 - Base de datos vectorial.
 - Canales distintos de Telegram y WhatsApp.
 - App móvil, ERP o facturación.
 - Modelos distintos por tarea dentro del mismo despliegue.
-- Prometer disponibilidad 24/7.
+- Fallback silencioso, modelo de respaldo por tarea o plantilla que simule al
+  modelo.
+- WhatsApp 1:1 antes de cerrar la validación del core en Telegram.
 - Difusión a grupos de WhatsApp en v2.0.
+- Prometer disponibilidad 24/7.
 - Migrar a Postgres en v2.0.
 - Vender productos sin stock o sin cobertura.
+- Fusionar clientes por CI sin auditoría ni reconciliación de historial.
 
 ## Open Questions
 
@@ -98,18 +142,25 @@ como transporte con un adaptador aislado, no como lógica de negocio.
   (por ejemplo, mouse y teclado), o solo uno y el segundo queda en pausa?
 - **Playbook comercial:** ¿qué objeciones son obligatorias y cuáles se
   responden con handoff? ¿Hay límites de descuento?
-- **WhatsApp:** ¿qué biblioteca/versión exacta de Baileys y cómo se gestiona la
-  sesión en Windows y VPS? ¿Qué pasa si el número se banea?
+- **Lista de modelos:** ¿qué modelos exactos, en qué orden y con qué límites de
+  coste? ¿El pin del administrador es por conversación, por cohorte o global?
+- **CI:** ¿la fusión por CI es automática con auditoría o siempre requiere
+  confirmación del operador? ¿Qué validación se exige antes de unir dos
+  historiales?
+- **WhatsApp:** ¿qué versión exacta de Baileys y cómo se gestiona la sesión en
+  Windows y VPS? ¿Qué pasa si el número se banea? ¿Qué criterio cierra la
+  validación de Telegram antes de encender WhatsApp?
 - **Postgres:** ¿qué trigger concreto de los propuestos se considera el
   definitivo para migrar?
-- **Evaluación:** ¿quién etiqueta los 10 gates y con qué guía?
+- **Evaluación:** ¿quién aprueba el baseline y la rúbrica de calidad? ¿Qué
+  umbral de regresión bloquea un release?
 
 ## Critical User Journeys
 
 ### CUJ 1: Venta completa por Telegram
 
 * **Given:** un cliente escribe por Telegram, hay catálogo y stock, y el modelo
-  primario está disponible.
+  activo de la lista está disponible.
 * **When:** pide un producto, recibe precio, da zona/dirección/teléfono,
   confirma el pedido.
 * **Then:** se crea la venta, se registra el deal, se despacha al TCP y el
@@ -137,20 +188,32 @@ como transporte con un adaptador aislado, no como lógica de negocio.
 
 * **Given:** todos los proveedores remotos fallan y no hay modelo local
   disponible.
-* **When:** llega un turno nuevo.
+* **When:** llega un turno nuevo y falla la última entrada de la lista.
 * **Then:** el sistema marca `LLM_DEGRADED`, envía un mensaje de espera por
-  conversación, encola el turno, alerta por Telegram/WhatsApp y reanuda cuando
-  vuelve un proveedor. No inventa respuestas ni cambia de personalidad.
+  conversación si la política lo permite, encola el turno, alerta por Telegram
+  (WhatsApp en v2.x) y reanuda cuando vuelve una entrada de la lista. No inventa
+  respuestas, no mueve dinero/stock ni cambia de personalidad.
 
-### CUJ 5: WhatsApp 1:1
+### CUJ 5: WhatsApp 1:1 (v2.x)
 
-* **Given:** la línea exclusiva de WhatsApp está vinculada y el sidecar está
-  conectado.
+* **Given:** el core de Telegram ya está validado, la línea exclusiva de WhatsApp
+  está vinculada y el sidecar está conectado.
 * **When:** un cliente escribe por WhatsApp.
 * **Then:** el mensaje se normaliza, se mapea a `(channel, account_id,
   thread_id)`, se deduplica, entra al mismo pipeline y recibe respuesta por el
   mismo canal. Si el sidecar se cae, la cola retiene el inbound y el operador
   recibe alerta.
+
+### CUJ 6: Fusión de dos clientes por CI
+
+* **Given:** dos clientes con historiales separados aportan el mismo CI
+  normalizado y verificado.
+* **When:** el operador confirma la fusión desde el dashboard, o la política de
+  CI la aprueba con auditoría.
+* **Then:** conversaciones, ventas, escalaciones, contactos, etiquetas, notas y
+  comisiones se mueven al cliente destino; no se borra historial; se registra el
+  evento de fusión. Si hay una venta abierta en riesgo, la fusión se bloquea o se
+  reconcilia antes de continuar.
 
 --------------------------------------------------------------------------------
 
@@ -180,7 +243,7 @@ dominio → evento → fold → respuesta → outbox
 ```text
 ┌──────────────────────────────┐       ┌──────────────────────────────┐
 │ Telegram userbot (Telethon)  │       │ WhatsApp sidecar (Baileys)   │
-│ 1 sesión, 1 cuenta           │       │ 1 sesión, 1 línea exclusiva  │
+│ 1 sesión, 1 cuenta           │       │ v2.x · 1 línea exclusiva      │
 └──────────────┬───────────────┘       └──────────────┬───────────────┘
                │ inbound normalizado                  │
                └──────────────┬───────────────────────┘
@@ -210,7 +273,7 @@ dominio → evento → fold → respuesta → outbox
                                ▼
                  ┌─────────────────────────┐
                  │ Model gateway           │
-                 │ primario + fallback     │
+                 │ lista ordenada + pin    │
                  │ presupuesto + deadline  │
                  └────────────┬────────────┘
                               ▼
@@ -230,9 +293,10 @@ dominio → evento → fold → respuesta → outbox
 #### Canales
 
 - **Telegram:** adaptador actual, una sesión, un dueño. No se replica.
-- **WhatsApp:** sidecar Node/Baileys, una sesión, una línea. Expone un contrato
-  HTTP/WebSocket interno: `send_text`, `send_image`, `send_audio`, `typing`,
-  `status`, `health`.
+- **WhatsApp (v2.x):** sidecar Node/Baileys, una sesión, una línea. Expone un
+  contrato HTTP/WebSocket interno: `send_text`, `send_image`, `send_audio`,
+  `typing`, `status`, `health`. Se enciende después de validar Telegram; el core
+  no conoce detalles de Baileys.
 - **Puerto `Channel`:** amplía el contrato actual con inbound normalizado,
   media, ack y deduplicación. `send_*` sigue siendo la salida.
 - **Identidad:** `(channel, account_id, thread_id)`; `identifier` sigue siendo
@@ -249,6 +313,20 @@ dominio → evento → fold → respuesta → outbox
 - Resuelve o crea cliente y deal.
 - Escribe `message_inbound` en el ledger y encola `process_turn`.
 - Si el canal está caído, guarda el inbound y alerta; no responde.
+
+#### Identidad y fusión por CI
+
+- `customer_channels` mapea `(channel, account_id, thread_id)` al cliente. Un
+  cliente puede tener Telegram y WhatsApp.
+- `customer_contacts(kind='ci')` guarda el CI normalizado y verificado. El CI es
+  la **clave de fusión**, no un campo libre más.
+- Si dos clientes comparten CI, se crea una **candidata de fusión** y se muestra
+  en el dashboard. No se fusionan solos por una heurística de nombre o teléfono.
+- La fusión mueve conversaciones, ventas, escalaciones, contactos, etiquetas,
+  notas y comisiones; deja un evento de auditoría con origen, destino, motivo y
+  operador. No se borra historial.
+- Hasta que se fusione, ambos clientes existen. Una venta abierta nunca se
+  reasigna a ciegas: la fusión se bloquea o se reconcilia primero.
 
 #### Estado: ledger, fold y deals
 
@@ -330,18 +408,39 @@ Selector
 
 #### Gateway de modelos
 
-- `llm_profiles`: proveedor, base URL, modelo, tier (free/paid/local), prioridad,
-  estado, `cooldown_until`, cuota, `supports_json_schema`, `contract_version`.
-- Cadena versionada: free → free → pago → pago → local → plantilla.
-- **Sticky por deal:** el modelo activo se fija al inicio del deal; el failover
-  ocurre en la frontera de un turno, no a mitad de una generación.
+- `llm_profiles`: proveedor, base URL, modelo, API key (capturada en el
+  dashboard, guardada como referencia en `.env`/gestor y nunca en claro ni en
+  git), prioridad, enabled, `admin_pinned`, `supports_json_schema`,
+  `contract_version`, cuota, `cooldown_until` y último error.
+- **Un modelo activo para todas las tareas.** La lista se ordena por prioridad;
+  local y remoto conviven desde el día 0. No hay routing por intent, etapa ni
+  tarea.
+- **Pin del administrador:** si hay un perfil fijado, el turno empieza por él.
+  Si falla, se continúa con la lista por prioridad; el pin no reordena la lista
+  de forma permanente.
+- **Sin fallback:** no se sustituye por un modelo de otra categoría ni por una
+  plantilla que simule al modelo. La primera entrada se intenta con el contrato
+  estándar; si falla, se reintenta una vez con esos mismos parámetros y, si
+  vuelve a fallar, se avanza a la siguiente. Las demás entradas se intentan una
+  vez. Si falla la última, el turno queda `FAILED`.
+- **Sin cambio dentro de una generación:** el modelo se fija al comenzar la
+  generación; los reintentos y el avance ocurren entre generaciones completas.
 - **Deadline global de turno:** 15–20 s; cada intento tiene su presupuesto.
 - **Presupuesto:** `llm_usage` por conversación, deal, proveedor y día; tope
-  mensual; hard-stop a plantilla.
-- **Certificación:** un proveedor no se habilita hasta pasar el contrato
-  semántico y el smoke de JSON/tools.
-- Si todos fallan: `LLM_DEGRADED`, un mensaje de espera por conversación, cola,
-  alerta y reanudación.
+  mensual; al agotarse, el turno falla y se alerta.
+- **Certificación:** un perfil no se habilita hasta pasar el contrato semántico
+  y el smoke de JSON/tools.
+- **Dashboard:** lista reordenable, alta/edición de perfiles (API key write-only
+  y enmascarada), pin, probar conexión, último error y consumo. Las claves se
+  guardan como referencia, no en la tabla ni en git.
+- Si no hay ningún perfil habilitado o todos fallan: `LLM_DEGRADED`, mensaje de
+  espera por conversación si la política lo permite, cola y alerta; no se mueve
+  dinero ni stock y no se inventa una venta.
+
+> Estado v1 (2026-11-30): el panel ya tiene proveedores (OpenAI-compatible,
+> Ollama y local), catálogo con visibilidad por modelo y un selector agrupado
+> con un único modelo activo. Esta sección describe la extensión v2 a lista
+> ordenada por prioridad, pin y presupuesto por perfil.
 
 #### Dominio determinista
 
@@ -355,8 +454,10 @@ Selector
 
 - `trace_id` desde ingesta, propagado en jobs, agente, gateway y outbox.
 - `turn_decisions` para replay de la decisión.
-- `llm_attempts` y `llm_usage` para proveedor, latencia, tokens y coste.
+- `llm_attempts` y `llm_usage` para modelo, prioridad, latencia, tokens, coste y
+  motivo del avance.
 - `state_transitions` se derivan de `conversation_events` tipo `state_changed`.
+- Fusión de clientes: CI, candidatos, operador, historial movido y auditoría.
 - Salud de Telegram y WhatsApp: conexión, reconexión, sesión, último mensaje.
 - Cola: profundidad, edad del job más viejo, espera p95, FAILED.
 - Alertas: severidad, dedupe, silencio, runbook y acuse.
@@ -366,22 +467,31 @@ Selector
 
 - Vista “Operación”: vivo, roto, cliente esperando, coste y cambio reciente.
 - Alertas: inbox con new/ack/resolved.
-- Proveedores: estado, prioridad, cuota, cooldown y cadena activa; edición
-  auditada o solo lectura.
-- WhatsApp: sesión, grupos, allowlist, pacing y banner de degradación.
+- Modelos: lista reordenable con proveedor, modelo, prioridad, pin, cuota,
+  cooldown, último error, probar conexión y consumo.
+- Evaluación: última corrida, baseline, gates fallidos y comparación local vs
+  remoto.
+- WhatsApp (v2.x): sesión, grupos, allowlist, pacing y banner de degradación.
 - Configuración separada de la operación diaria.
 
 #### Datos y evaluación
 
 - Extender `tests/golden/*.jsonl`, no crear un segundo producto.
-- 10 escenarios de gate con aserciones de estado/DB; 30–50 nightly.
-- Runner sobre `handle_turn` real; juez solo para tono.
-- Manifiesto por corrida: git sha, modelo, prompt hash, seed, juez.
-- Set dorado con conversaciones reales anonimizadas y escenarios etiquetados.
+- Catálogo reutilizable de conversaciones con fixtures sintéticos, aserciones de
+  estado/DB y etiquetas por capacidad.
+- Baseline por modelo y por release; gates de regresión; rúbrica de calidad
+  calibrada con revisión humana.
+- Runner sobre `handle_turn` real; medir herramientas end-to-end, no solo el
+  texto final.
+- Manifiesto por corrida: git sha, modelo, prompt hash, seed, juez, esquema,
+  fixtures y resultado.
+- Ver `03_EVALUACION.md` para el diseño completo.
 
 #### Proceso y despliegue
 
-- **v2.0:** un core Python (API, cola, scheduler, Telegram) + sidecar WhatsApp.
+- **v2.0:** un core Python (API, cola, scheduler, Telegram).
+- **v2.x:** sidecar WhatsApp aislado, una sesión y una línea; se enciende con
+  flag después de la validación de Telegram.
 - **Sin microservicios.** Roles lógicos, no procesos OS.
 - **SQLite:** un solo escritor; repositorio abstracto y esquema nuevo portable.
 - **Postgres:** se migra cuando se cumpla un trigger (segundo escritor, >300
@@ -392,27 +502,37 @@ Selector
 ### Flujo de un turno
 
 1. Ingesta normaliza y deduplica; escribe `message_inbound`.
-2. Fold proyecta `conversation_state` y el deal.
-3. Statechart fija el modo; BT propone movimientos; LLM propone contenido.
+2. Identidad resuelve cliente y CI; fold proyecta `conversation_state` y el deal.
+3. Statechart fija el modo; BT propone movimientos; el modelo activo de la lista
+   propone contenido.
 4. Política valida; dominio ejecuta; se escriben eventos de acción/estado.
 5. Compositor redacta; guardrails validan; outbox entrega.
 6. `turn_decisions`, `llm_attempts` y `llm_usage` quedan registrados.
-7. Si hay error, se reintenta o se estaciona; nunca se cambia de modelo a mitad
-   de un deal sin decisión explícita.
+7. Si hay error, se reintenta la entrada actual y se avanza por la lista; nunca se
+   cambia de modelo dentro de una generación ni se simula una respuesta con una
+   plantilla de venta.
 
 ### Migración y cutover
 
+- **Reescritura, no doble escritura:** el runtime v2 arranca con tablas nuevas;
+  v1 queda como lectura/rollback durante el cutover. No hay dos agentes
+  escribiendo el mismo turno.
 - Añadir `engine`, `engine_version`, `state_version`, `model_profile` a
   conversaciones, deals y turnos.
 - `context_json` de v1 queda como legacy de lectura; no se mezcla con el fold.
+- Identidad: contactos CI normalizados, candidatos de fusión y auditoría; backfill
+  sin fusionar automáticamente.
+- Modelos: `llm_profiles` con prioridad, enabled y pin; migrar la configuración
+  actual a una lista ordenada con local y remoto.
 - Flag en BD: `agent.v2.enabled`, cohorte sticky por conversación/deal.
 - Canary: N conversaciones sin venta; gates de duplicados, invención, escalaciones
-  y conversión.
+  y conversión; baseline de evaluación aprobado.
 - Jobs con `engine` y lease/fencing token; workers viejos no escriben.
 - Reconciliar ventas abiertas, escalaciones PENDING/ANSWERED y despachos antes
   de encender v2.
 - Migraciones expand/contract; backup y restore ensayados.
 - Rollback: pausar workers, drenar/cancelar turnos v2, volver a v1 y reconciliar.
+  El rollback es una operación de cutover, no un fallback del agente.
 
 ### Seguridad y privacidad
 
@@ -432,8 +552,9 @@ Selector
 - **Pros:** arranque limpio, sin legado ni deuda de v1.
 - **Cons:** duplica dominio, migraciones, userbot, cola, dashboard y 674 tests;
   dos sistemas que mantener; migración de datos y clientes; meses sin valor.
-- **Reason for Rejection:** rechazado por el autor. El problema es la capa de
-  venta, no el repositorio. La v2 se construye dentro del repo actual.
+- **Reason for Rejection:** se elige una reescritura completa del runtime dentro
+  del repositorio actual. No se duplica el dominio ni la operación; el dominio
+  transaccional se reutiliza con contrato y pruebas.
 
 ### Alternative B: Microservicios
 
@@ -484,8 +605,9 @@ Selector
 - **Pros:** ahorro de coste y latencia; el modelo caro solo redacta.
 - **Cons:** dos modelos, dos comportamientos, dos contratos; el usuario puede
   hablar con “otro cerebro” a mitad de compra; en VPS no hay local.
-- **Reason for Rejection:** rechazado por el autor. Un primario por despliegue;
-  la cadena es disponibilidad, no división de roles.
+- **Reason for Rejection:** rechazado por el autor. Un modelo activo para todas
+  las tareas; la lista ordenada es disponibilidad y el pin es operativo, no
+  routing por tarea.
 
 ### Alternative H: Fallback a mitad de deal
 
@@ -493,16 +615,18 @@ Selector
 - **Cons:** degradación semántica silenciosa; cambio de persona/JSON a mitad de
   venta; pérdida de caché; auditoría difícil; un “no” mal clasificado cancela
   una venta.
-- **Reason for Rejection:** se adopta sticky por deal. El failover ocurre en la
-  frontera de un turno; si no hay modelo, se estaciona o se usa plantilla.
+- **Reason for Rejection:** se rechaza el fallback silencioso. Se reintenta la
+  entrada actual con parámetros estándar y se avanza por la lista ordenada; si
+  falla la última, el turno falla y se alerta. No se cambia de modelo dentro de
+  una generación.
 
 ### Alternative I: Grupos de WhatsApp en v2.0
 
 - **Pros:** alcance y difusión inmediata; mismo panel de grupos.
 - **Cons:** vector de ban más rápido; línea única; contradice la política
   anti-ban; sesión/identidad/rollback aún no existen.
-- **Reason for Rejection:** diferido a v2.x con allowlist, pacing propio y flag
-  separado. v2.0 solo 1:1.
+- **Reason for Rejection:** v2.0 valida Telegram. WhatsApp 1:1 entra en v2.x y
+  los grupos después, con allowlist, pacing propio y flag separado.
 
 ### Alternative J: WhatsApp Cloud API en lugar de Baileys
 
@@ -550,16 +674,17 @@ Selector
 - **Pros:** control total del formato y del juez.
 - **Cons:** duplica `eval_agent`, `eval_tools` y golden; deriva, coste y falsa
   confianza; PII adicional.
-- **Reason for Rejection:** se extiende el golden JSONL existente; 10 gates y
-  nightly. No se crea un segundo producto.
+- **Reason for Rejection:** se extiende el golden JSONL existente con un catálogo
+  reutilizable, baseline y gates. No se crea un segundo producto ni un número
+  fijo de escenarios.
 
 ### Alternative P: Registro completo de proveedores en dashboard ahora
 
 - **Pros:** control operativo total; edición en caliente.
-- **Cons:** cambiar la cadena durante un incidente; auditar quién cambió qué;
+- **Cons:** cambiar la lista durante un incidente; auditar quién cambió qué;
   scope creep para un solo autor.
-- **Reason for Rejection:** se difiere. v2.0 usa configuración versionada y una
-  vista de solo lectura/auditada; el CRUD completo queda para v2.x.
+- **Reason for Rejection:** v2.0 incluye lista reordenable y pin con auditoría;
+  la edición de credenciales, certificación y cuotas avanzadas queda para v2.x.
 
 --------------------------------------------------------------------------------
 
@@ -574,30 +699,38 @@ Selector
 - **Rollout y rollback:** flags apagados por defecto; cohorte sticky; canary sin
   ventas; jobs con engine/lease; reconciliación de ventas/escalaciones; rollback
   documentado; migraciones expand/contract.
-- **Disponibilidad:** no se promete 24/7; si todos los modelos fallan, se
-  estaciona el turno, se envía un mensaje de espera y se alerta. La plantilla es
+- **Disponibilidad:** no se promete 24/7; si falla la última entrada de la lista,
+  el turno queda `FAILED`, se alerta y no se mueve dinero ni stock. Un mensaje de
+  espera es una decisión de producto, no un modelo de respaldo. La plantilla es
   handoff, no venta.
-- **Mantenibilidad:** un solo core Python + sidecar; statechart/BT puros; sin
-  microservicios; contratos EGM por directorio; tests de contrato y replay.
+- **Mantenibilidad:** un solo core Python en v2.0; sidecar WhatsApp en v2.x;
+  statechart/BT puros; sin microservicios; contratos EGM por directorio; tests de
+  contrato y replay.
 
 ## Additional Resources
 
 - `cuadra_doc/18_ESCALADO_CUADRA/concepts_brief.md` — hipótesis y revisión
   Goldfish.
+- `cuadra_doc/18_ESCALADO_CUADRA/03_EVALUACION.md` — catálogo, baseline, gates y
+  rúbrica de calidad.
+- `cuadra_doc/18_ESCALADO_CUADRA/PORTFOLIO_CAPTURAS.md` — seed sintético, perfil
+  local y capturas.
 - `cuadra_doc/reports/2026-11-29_LAB_CONTRATO_SEMANTICO.md` — evidencia de
   modelos y contrato semántico.
 - `cuadra_doc/00_decisiones.md` — decisiones vigentes; se actualiza con v2.
 - `cuadra_doc/01_arquitectura.md` — arquitectura actual y límites.
 - `cuadra_doc/agent_feature_doc/17_TRIAGE_AUDITORIA.md` — hallazgos y cierre.
 - `backend/scripts/lab/semantic_contract.py` — lab reproducible.
+- `backend/scripts/seed_portfolio.py` — seed sintético de todas las vistas.
 
 ## Future Improvements
 
+- **WhatsApp 1:1:** adaptador Baileys, pareo, reconexión y runbook de ban.
 - **WhatsApp grupos:** difusión con allowlist, pacing propio y flag separado.
 - **Behavior tree ampliado:** más hojas si los casos no lineales lo exigen.
 - **Postgres:** migración cuando se cumpla un trigger; workers con leases.
-- **Modelo de decisión:** evaluar un 2B afinado solo con datos etiquetados y
-  fallback claro.
+- **Modelo de decisión:** evaluar un 2B afinado solo con datos etiquetados y un
+  criterio de evaluación claro.
 - **Analítica:** conversión por etapa, cohortes, coste por canal y campaña.
 - **Catálogo:** calidad de ficha y beneficios como señal de venta.
 
@@ -611,9 +744,13 @@ Selector
   deals, pero solo uno enfocado por conversación.
 - v2.0 usa SQLite con un solo core de escritura. Postgres se difiere con
   triggers.
-- WhatsApp v2.0 es 1:1; grupos quedan detrás de un flag de v2.x.
+- v2.0 es Telegram. WhatsApp 1:1 es v2.x; grupos quedan para después.
+- La lista de modelos es ordenada y configurable; local y remoto desde el día 0.
+  El administrador puede fijar el modelo de inicio. No hay fallback.
+- El CI normalizado es la clave de fusión de clientes; la fusión es auditada.
 - Todas las features nuevas nacen con flag apagado y cohorte sticky.
-- El código de v1 sigue disponible como fallback de cutover.
+- El código de v1 queda como artefacto de rollback de cutover, no como segundo
+  runtime activo.
 - No se escribe código en este documento; se enumeran archivos, APIs, esquemas
   y verificación.
 
@@ -621,11 +758,11 @@ Selector
 
 | Archivo | Acción | Razón |
 |---|---|---|
-| `backend/migrations/026_v2_state.sql` | Crear | Tablas nuevas: `conversation_events`, `conversation_state`, `deals`, `turn_decisions`, `llm_attempts`, `llm_usage`, `alerts`, `channel_threads`, `llm_profiles`, `feature_flags`, `outbox`. |
+| `backend/migrations/026_v2_state.sql` | Crear | Tablas nuevas: `conversation_events`, `conversation_state`, `deals`, `turn_decisions`, `llm_attempts`, `llm_usage`, `alerts`, `channel_threads`, `llm_profiles`, `customer_ci`, `customer_merge_candidates`, `feature_flags`, `outbox`. |
 | `backend/migrations/027_v2_cutover.sql` | Crear | Añadir `engine`, `engine_version`, `state_version`, `model_profile` a conversaciones/deals/turnos; índices; backfill de v1; columnas de engine/lease en jobs. |
-| `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, cadena LLM, deadlines, presupuesto, trace/debug, Postgres URL futura. |
+| `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
-| `backend/.env.remote.example` | Modificar | Perfil remoto actual y cadena de fallback. |
+| `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
 | `backend/cuadra/agent/__init__.py` | Crear | Paquete v2 con frontera explícita. |
 | `backend/cuadra/agent/README.md` | Crear | Contrato EGM: Interface, Invariants, Side Effects. |
 | `backend/cuadra/agent/contracts.py` | Crear | Modelos Pydantic versionados: `TurnUnderstanding`, `MoveProposal`, `TurnDecision`, `DealState`, `ConversationEvent`. |
@@ -640,11 +777,13 @@ Selector
 | `backend/cuadra/agent/events.py` | Crear | Tipos de evento, append idempotente, lectura ordenada, `trace_id`, `schema_version`. |
 | `backend/cuadra/agent/state.py` | Crear | Fold puro, proyecciones, snapshots, replay, detección de versión. |
 | `backend/cuadra/domain/deals.py` | Crear | Ciclo de vida del deal, un deal activo por conversación, vínculo con cliente/producto/venta. |
+| `backend/cuadra/domain/customers.py` | Modificar | Contacto CI normalizado, candidatos de fusión, búsqueda por CI; no fusionar sin auditoría. |
+| `backend/cuadra/domain/customer_panel.py` | Modificar | Fusión de historial, tags, notas, contactos, ventas y comisiones; evento de auditoría. |
 | `backend/cuadra/domain/conversations.py` | Modificar | `engine`, `state_version`, `channel_threads`, identidad por cuenta/hilo; no romper v1. |
 | `backend/cuadra/domain/sales.py` | Modificar | `deal_id`, cancelación post-venta idempotente, enlace con ledger, estados válidos. |
 | `backend/cuadra/domain/escalations.py` | Modificar | `deal_id`, correlación por conversación/canal, dedupe, estados. |
 | `backend/cuadra/domain/turns.py` | Modificar | `engine`, `state_version`, `model_profile`; replay y auditoría. |
-| `backend/cuadra/domain/settings.py` | Modificar | Claves de flags, cadena de modelos, presupuesto y retención. |
+| `backend/cuadra/domain/settings.py` | Modificar | Claves de flags, lista de modelos y pin, presupuesto y retención. |
 | `backend/cuadra/ai/ingest.py` | Modificar | Normalización multi-canal, `(channel, account_id, thread_id)`, dedupe por `external_id`, `trace_id`. |
 | `backend/cuadra/ai/tracing.py` | Modificar | `trace_id`, `turn_decision`, intentos de proveedor, retención por capas, debug opt-in. |
 
@@ -657,7 +796,7 @@ Selector
 | `backend/cuadra/agent/moves.py` | Crear | Definición de movimientos: precondiciones, efectos, plantilla/LLM, evidencia. |
 | `backend/cuadra/agent/playbook.py` | Crear | Etapas comerciales, objetivos, objeciones y límites de descuento. |
 | `backend/cuadra/agent/prompts.py` | Crear | Prompts v2 para entender, proponer movimiento y redactar; no mezclar con prompts v1. |
-| `backend/cuadra/agent/composer.py` | Crear | Composición y guardrails; fallback determinista por movimiento. |
+| `backend/cuadra/agent/composer.py` | Crear | Composición y guardrails; movimientos sin LLM solo cuando el contrato lo permite y nunca para simular un modelo caído. |
 | `backend/cuadra/agent/runtime.py` | Crear | Orquestación v2 de un turno; usa ledger, fold, policy, BT, gateway, dominio y outbox. |
 | `backend/cuadra/ai/orchestrator.py` | Modificar | Selección de engine v1/v2; no duplicar lógica; v1 queda como legacy. |
 | `backend/cuadra/ai/handlers.py` | Modificar | `process_turn` v2, `send_message` por outbox, `tcp_process` v2, `dispatch_sale` con deal. |
@@ -668,33 +807,33 @@ Selector
 
 | Archivo | Acción | Razón |
 |---|---|---|
-| `backend/cuadra/agent/model_gateway.py` | Crear | Perfil activo, cadena, sticky por deal, deadline global, intentos, certificación, presupuesto. |
-| `backend/cuadra/ai/llm.py` | Modificar | Transporte y headers; el routing y la cadena viven en el gateway. |
+| `backend/cuadra/agent/model_gateway.py` | Crear | Lista ordenada, pin del administrador, deadline global, reintento/avance, certificación, presupuesto; sin fallback. |
+| `backend/cuadra/ai/llm.py` | Modificar | Transporte y headers; la lista y los intentos viven en el gateway. |
 | `backend/cuadra/ai/queue.py` | Modificar | Jobs con engine/lease, edad de cola, reintentos, FAILED inspeccionable, no duplicar. |
 | `backend/cuadra/ai/llm_server.py` | Modificar | Estado de modelo local y salud; no arrancar si el perfil es remoto. |
-| `backend/cuadra/api/routes_llm.py` | Modificar | Estado de cadena, proveedor activo, cuota, cooldown y último error. |
+| `backend/cuadra/api/routes_llm.py` | Modificar | Lista de modelos, pin, prioridad, cuota, cooldown y último error. |
 | `backend/cuadra/api/routes_dashboard.py` | Modificar | Readiness/liveness, salud de canales, edad de cola, coste, WhatsApp. |
 | `backend/cuadra/api/routes_operations.py` | Crear | Operación: alertas, proveedores, WhatsApp, flags, cola y coste. |
 | `backend/cuadra/api/models.py` | Modificar | Modelos de request/response para operación y proveedores. |
 
-### Fase 4 — Canales, WhatsApp y outbox
+### Fase 4 — Telegram, outbox y WhatsApp (v2.x)
 
 | Archivo | Acción | Razón |
 |---|---|---|
 | `backend/cuadra/channels/base.py` | Modificar | Puerto completo: inbound, outbound, media, ack, status, health. |
-| `backend/cuadra/channels/__init__.py` | Modificar | Registrar Telegram y WhatsApp; no romper v1. |
+| `backend/cuadra/channels/__init__.py` | Modificar | Registrar Telegram; WhatsApp entra en v2.x sin tocar la política. |
 | `backend/cuadra/channels/telegram_user.py` | Modificar | Inbound normalizado, `trace_id`, dedupe, status/health, outbox. |
-| `backend/cuadra/channels/whatsapp.py` | Crear | Cliente del sidecar: send, inbound, media, status, health, reconexión. |
+| `backend/cuadra/channels/whatsapp.py` | Crear (v2.x) | Cliente del sidecar: send, inbound, media, status, health, reconexión. |
 | `backend/cuadra/channels/rate_limit.py` | Modificar | Límites por canal/cuenta; no compartir estado Telegram/WhatsApp. |
 | `backend/cuadra/agent/outbox.py` | Crear | Entrega idempotente, `idempotency_key`, ack, reintentos, no doble envío. |
-| `backend/whatsapp_bridge/package.json` | Crear | Dependencias Node/Baileys, versión fijada. |
-| `backend/whatsapp_bridge/index.js` | Crear | Proceso sidecar: conexión, inbound, outbound, health, reconexión. |
-| `backend/whatsapp_bridge/session.js` | Crear | Dueño único de sesión, backup/restore, QR/relink, cifrado. |
-| `backend/whatsapp_bridge/README.md` | Crear | Runbook de pareo, relink, ban, límites y recuperación. |
-| `backend/whatsapp_bridge/.gitignore` | Crear | Excluir credenciales/sesión. |
-| `backend/scripts/start_whatsapp.ps1` | Crear | Arranque controlado y health del sidecar. |
-| `backend/scripts/stop_whatsapp.ps1` | Crear | Parada limpia. |
-| `start_cuadra.ps1` | Modificar | Supervisor de core + sidecar, orden de arranque, flags, health. |
+| `backend/whatsapp_bridge/package.json` | Crear (v2.x) | Dependencias Node/Baileys, versión fijada. |
+| `backend/whatsapp_bridge/index.js` | Crear (v2.x) | Proceso sidecar: conexión, inbound, outbound, health, reconexión. |
+| `backend/whatsapp_bridge/session.js` | Crear (v2.x) | Dueño único de sesión, backup/restore, QR/relink, cifrado. |
+| `backend/whatsapp_bridge/README.md` | Crear (v2.x) | Runbook de pareo, relink, ban, límites y recuperación. |
+| `backend/whatsapp_bridge/.gitignore` | Crear (v2.x) | Excluir credenciales/sesión. |
+| `backend/scripts/start_whatsapp.ps1` | Crear (v2.x) | Arranque controlado y health del sidecar. |
+| `backend/scripts/stop_whatsapp.ps1` | Crear (v2.x) | Parada limpia. |
+| `start_cuadra.ps1` | Modificar | v2.0 core/Telegram; v2.x supervisor de core + sidecar, orden de arranque, flags, health. |
 | `stop_cuadra.ps1` | Modificar | Parar ambos procesos sin dejar lock/sesión colgada. |
 
 ### Fase 5 — Dashboard y operación
@@ -703,36 +842,38 @@ Selector
 |---|---|---|
 | `dashboard/src/panels/operations/operations_panel.tsx` | Crear | Vista “Operación”: vivo, roto, cliente esperando, coste, cambio reciente. |
 | `dashboard/src/panels/operations/alerts_panel.tsx` | Crear | Inbox de alertas: new/ack/resolved, severidad, runbook. |
-| `dashboard/src/panels/operations/providers_panel.tsx` | Crear | Estado de proveedores, cadena, cuota, cooldown; lectura/auditoría en v2.0. |
-| `dashboard/src/panels/operations/whatsapp_panel.tsx` | Crear | Sesión, grupos, allowlist, pacing, banner de degradación. |
-| `dashboard/src/panels/metrics/metrics_panel.tsx` | Modificar | Coste, fallback, intentos, tasas y p95 por proveedor. |
-| `dashboard/src/App.tsx` | Modificar | Rutas de Operación y Alertas. |
+| `dashboard/src/panels/operations/providers_panel.tsx` | Crear | Lista reordenable, pin, alta/edición, cuota, cooldown, probar conexión y último error. |
+| `dashboard/src/panels/operations/evaluation_panel.tsx` | Crear | Última corrida, baseline, gates fallidos y comparación local vs remoto. |
+| `dashboard/src/panels/operations/whatsapp_panel.tsx` | Crear (v2.x) | Sesión, grupos, allowlist, pacing, banner de degradación. |
+| `dashboard/src/panels/metrics/metrics_panel.tsx` | Modificar | Coste, intentos, avance por lista, tasas y p95 por modelo. |
+| `dashboard/src/App.tsx` | Modificar | Rutas de Operación, Modelos, Evaluación y Alertas. |
 | `dashboard/src/lib/api.ts` | Modificar | Endpoints y tipos de operación. |
-| `dashboard/src/types/api.ts` | Modificar | Tipos de alertas, proveedores, WhatsApp y coste. |
+| `dashboard/src/types/api.ts` | Modificar | Tipos de alertas, modelos, evaluación, WhatsApp y coste. |
 
 ### Fase 6 — Evaluación, cutover y documentación
 
 | Archivo | Acción | Razón |
 |---|---|---|
-| `backend/tests/golden/conversations/` | Crear | 10 escenarios de gate en JSONL, con estado/DB esperados y PII sintética. |
-| `backend/scripts/eval_conversations.py` | Crear | Runner de escenarios sobre `handle_turn` real; salida de gate/nightly y manifiesto. |
-| `backend/scripts/check_v2_gates.py` | Crear | Gates: duplicados, invención, rechazo, escalaciones, p95, coste. |
+| `backend/tests/golden/conversations/` | Crear | Catálogo inicial reutilizable (empezar con 20–30 escenarios, crecer) en JSONL, con estado/DB esperados y PII sintética. |
+| `backend/scripts/eval_conversations.py` | Crear | Runner de escenarios sobre `handle_turn` real; baseline, gate/nightly y manifiesto. |
+| `backend/scripts/check_v2_gates.py` | Crear | Gates de regresión: duplicados, invención, rechazo, escalaciones, herramientas, p95, coste y CI. |
 | `backend/scripts/reconcile_v2_cutover.py` | Crear | Reconciliar ventas abiertas, escalaciones y despachos antes de encender v2. |
 | `backend/scripts/product_quality.py` | Crear | Reporte de completitud de catálogo: specs, imágenes, beneficios, garantía. |
 | `backend/scripts/replay_turns.py` | Modificar | Soportar engine v2 y comparar v1/v2. |
 | `backend/tests/test_v2_events.py` | Crear | Append/fold/replay/idempotencia/versionado. |
 | `backend/tests/test_v2_deals.py` | Crear | Deal activo, cambio de canal, cierre, cancelación, carrera. |
+| `backend/tests/test_v2_identity.py` | Crear | CI normalizado, candidatos, fusión auditada, ventas abiertas, multi-canal. |
 | `backend/tests/test_v2_policy.py` | Crear | Modos, transiciones, guards, multi-intención, no-linealidad. |
 | `backend/tests/test_v2_behavior.py` | Crear | Prioridades, veto, ruta del árbol, `turn_decision`. |
-| `backend/tests/test_v2_model_gateway.py` | Crear | Sticky, fallback, deadline, presupuesto, proveedor inválido. |
-| `backend/tests/test_v2_channels.py` | Crear | WhatsApp, outbox, dedupe, ack, reconexión, identidad. |
+| `backend/tests/test_v2_model_gateway.py` | Crear | Orden, pin, reintento, avance, último falla, deadline, presupuesto, perfil inválido. |
+| `backend/tests/test_v2_channels.py` | Crear | WhatsApp (v2.x), outbox, dedupe, ack, reconexión, identidad. |
 | `backend/tests/test_v2_observability.py` | Crear | `trace_id`, intentos, alertas, salud, readiness. |
 | `backend/tests/test_v2_cutover.py` | Crear | Flags, cohorte, rollback, jobs viejos, reconciliación. |
-| `backend/tests/test_v2_golden.py` | Crear | 10 gates con aserciones de estado/DB. |
+| `backend/tests/test_v2_golden.py` | Crear | Catálogo y aserciones de estado/DB; baseline y regresión. |
 | `backend/tests/test_turns.py` | Modificar | Añadir casos de engine v2 sin romper v1. |
 | `backend/tests/test_catalog_mutations.py` | Modificar | `deal_id`, escalación correlacionada, cancelación. |
 | `backend/tests/test_p0_hardening.py` | Modificar | Health/readiness, headers de proveedor, WhatsApp. |
-| `cuadra_doc/00_decisiones.md` | Modificar | Actualizar WhatsApp, microservicios y modelo primario. |
+| `cuadra_doc/00_decisiones.md` | Modificar | Actualizar WhatsApp, microservicios, lista de modelos y CI. |
 | `cuadra_doc/01_arquitectura.md` | Modificar | Añadir v2, canales y límites; retirar “WhatsApp Fase 2” como verdad única. |
 | `cuadra_doc/04_fase1_plan.md` | Modificar | Actualizar alcance de WhatsApp y v2. |
 | `cuadra_doc/05_instalacion_ia.md` | Modificar | Variables de proveedor remoto, sidecar y perfiles. |
@@ -740,18 +881,19 @@ Selector
 | `cuadra_doc/18_ESCALADO_CUADRA/00_ARQUITECTURA.md` | Crear | Documento canónico de arquitectura v2. |
 | `cuadra_doc/18_ESCALADO_CUADRA/01_RUNBOOK.md` | Crear | Arranque, parada, incidentes, WhatsApp, modelos, rollback. |
 | `cuadra_doc/18_ESCALADO_CUADRA/02_ADR.md` | Crear | Decisiones irreversibles: ledger, deals, canales, modelo, DB. |
-| `cuadra_doc/18_ESCALADO_CUADRA/03_EVALUACION.md` | Crear | Guía de escenarios, gates, manifiesto y etiquetado. |
+| `cuadra_doc/18_ESCALADO_CUADRA/03_EVALUACION.md` | Crear | Catálogo, baseline, gates, manifiesto, rúbrica y etiquetado. |
+| `cuadra_doc/18_ESCALADO_CUADRA/PORTFOLIO_CAPTURAS.md` | Crear | Seed sintético, perfil local, capturas y límites del cambio remoto↔local. |
 
 ### Orden de implementación
 
 1. Fundamentos y migraciones aditivas.
-2. Ledger, fold, deals y replay.
+2. Ledger, fold, deals, identidad por CI y replay.
 3. Policy, statechart, BT y runtime v2 con un solo escenario.
-4. Model gateway, coste, deadline y observabilidad.
-5. Outbox, Telegram y WhatsApp 1:1.
-6. Dashboard de operación y alertas.
-7. Golden de 10 gates, cutover canary y rollback.
-8. Documentación canónica y runbook.
+4. Lista de modelos, pin, intentos, coste, deadline y observabilidad.
+5. Outbox, Telegram y cutover canary.
+6. Dashboard de operación, modelos y evaluación.
+7. WhatsApp 1:1 (v2.x) y luego grupos.
+8. Baseline de evaluación, gates, rollback drill y documentación canónica.
 
 ### Verification Plan
 
@@ -759,15 +901,17 @@ Selector
 - **Unit tests:** `python -m unittest discover -s backend/tests` con la suite actual
   (674+) y los tests v2 nuevos.
 - **Gate de escenarios:** `python backend/scripts/eval_conversations.py --gate`
-  con 10 escenarios; debe fallar si hay duplicados, invención de precio/specs,
-  rechazo mal detectado, escalación duplicada o estado final incorrecto.
-- **Nightly:** 30–50 escenarios con manifiesto y comparación contra baseline.
+  contra el baseline aprobado; debe fallar si hay duplicados, invención de
+  precio/specs, rechazo mal detectado, escalación duplicada, herramienta
+  incorrecta, fusión de CI inconsistente o estado final incorrecto.
+- **Nightly:** catálogo completo (tamaño variable, empieza en 20–30) con
+  manifiesto y comparación contra baseline local y remoto.
 - **Cutover:** canary de N conversaciones sin venta; gates de duplicados,
   invención, escalaciones, conversión no inferior, p95 y coste.
 - **Rollback:** drill documentado: pausar workers, drenar v2, volver a v1,
   reconciliar ventas/escalaciones y verificar que no hay jobs huérfanos.
-- **WhatsApp:** prueba de pareo, reconexión, inbound, outbound, dedupe, caída del
-  sidecar y alerta; no usar grupos en v2.0.
+- **WhatsApp (v2.x):** prueba de pareo, reconexión, inbound, outbound, dedupe,
+  caída del sidecar y alerta; no usar grupos en v2.0.
 - **Postgres:** spike de portabilidad y triggers; no migración en v2.0.
 - **Métricas:** `turn_decisions`, `llm_attempts`, `llm_usage`, `alerts`, edad de
-  cola, salud de canales y coste por conversación.
+  cola, salud de canales, coste por conversación y resultado de gates.

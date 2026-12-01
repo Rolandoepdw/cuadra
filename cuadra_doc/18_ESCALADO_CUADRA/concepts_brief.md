@@ -2,7 +2,13 @@
 
 * **Autor:** Rolandoepdw
 * **Fecha:** 2026-11-30
-* **Estado:** hipótesis revisada por los 7 lentes Goldfish; pendiente de aprobación del autor
+* **Estado:** hipótesis histórica revisada por los 7 lentes Goldfish
+
+> **Nota de vigencia (2026-11-30):** este documento conserva la hipótesis y la
+> crítica Goldfish previas a la decisión final. Las decisiones vigentes están en
+> `V2_AGENTE_VENTAS.md`: reescritura completa del runtime, Telegram primero,
+> WhatsApp 1:1 en v2.x, lista ordenada de modelos con pin, CI como identidad de
+> fusión y evaluación con baseline. Donde haya conflicto, manda el diseño v2.
 
 ## Overview
 

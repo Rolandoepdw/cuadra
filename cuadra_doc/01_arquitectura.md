@@ -208,7 +208,7 @@ handle pudo cambiar de dueño). El userbot atiende solo chats privados entrantes
 |---|---|---|
 | Gestión del server | Cuadra lo arranca/para solo (`ai/llm_server.py`: autostart + stop al cerrar) | Sin apps externas; libera VRAM al salir |
 | Concurrencia | `-np 1` | En la laptop de 4 GB, una inferencia a la vez; dos provocan swap a CPU |
-| Modelo | `CUADRA_LLM_MODEL`; si el nombre no existe se usa el primer `.gguf` de `backend/models/` | En esta laptop: Nemotron 3 Nano 4B Q4 (~2.6 GB). El default histórico `Bonsai-8B-Q1_0.gguf` ya no está instalado. |
+| Modelo | Perfil local: `CUADRA_LLM_LOCAL_MODEL` (si falta, el primer `.gguf` de `backend/models/`). Perfil remoto: `CUADRA_LLM_MODEL`. | En esta laptop: Nemotron 3 Nano 4B Q4 (~2.6 GB). El panel alterna Remoto/Local. |
 | GPU / contexto | `-ngl 99`, `-c 16384` | Todo el modelo en GPU; ventana de 16K tokens (KV ~256 MiB) |
 | Contexto de prompt | `CUADRA_LLM_MAX_PROMPT_TOKENS=12000` | Presupuesto blando dentro de los 16K; deja 600 de salida y 400 de margen |
 | Historial | `CUADRA_HISTORY_WINDOW=50` | ~25 turnos; el recorte por presupuesto sigue actuando si la charla es más larga |

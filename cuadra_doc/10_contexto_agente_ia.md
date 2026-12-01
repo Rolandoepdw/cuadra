@@ -402,8 +402,9 @@ La resolución de producto (`_resolve_product`) sigue este orden:
 - Una sola inferencia a la vez; la cola serializa. Con 2–4 usuarios, la latencia
   puede ser aceptable, pero no hay batching ni paralelismo.
 - El bake-off evaluó 7 casos de NLU y 2 de redacción; es una muestra pequeña.
-- El modelo es seleccionable por configuración (`CUADRA_LLM_MODEL` /
-  `CUADRA_LLM_MODEL_PATH`) y el panel Salud permite ver/cambiar el runtime.
+- El modelo local es seleccionable con `CUADRA_LLM_LOCAL_MODEL` /
+  `CUADRA_LLM_MODEL_PATH`; el panel Salud permite ver/cambiar el runtime y
+  alternar el perfil Remoto/Local. El remoto usa `CUADRA_LLM_MODEL`.
 
 ### 4.9 Lo que el agente NO hace hoy
 
@@ -1084,10 +1085,12 @@ Sólo `summary` y `product_id` se inyectan al prompt; `last_intent`,
 
 | Variable | Default | Efecto |
 |---|---|---|
-| `CUADRA_LLM_MODEL` | `Bonsai-8B-Q1_0.gguf` | Modelo por defecto |
-| `CUADRA_LLM_CTX` | `8192` | Contexto del server llama.cpp |
-| `CUADRA_LLM_MAX_PROMPT_TOKENS` | `2500` | Presupuesto estimado del prompt |
-| `CUADRA_HISTORY_WINDOW` | `12` | Mensajes recientes |
+| `CUADRA_LLM_MODE` | último elegido en el panel | Perfil activo `remote` \| `local` |
+| `CUADRA_LLM_LOCAL_MODEL` | vacío (primer `.gguf`) | Modelo del perfil local |
+| `CUADRA_LLM_MODEL` | — | Modelo del perfil remoto |
+| `CUADRA_LLM_CTX` | `16384` | Contexto del server llama.cpp local |
+| `CUADRA_LLM_MAX_PROMPT_TOKENS` | `12000` | Presupuesto estimado del prompt |
+| `CUADRA_HISTORY_WINDOW` | `50` | Mensajes recientes |
 | `CUADRA_SUMMARY_EVERY` | `10` | Cada cuántos mensajes se resume |
 | `CUADRA_LLM_TEMPERATURE` | `0.4` | Creatividad |
 | `CUADRA_LLM_TIMEOUT_S` | `120` | Timeout de inferencia |

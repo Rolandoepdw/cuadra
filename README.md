@@ -11,7 +11,7 @@
 
 <p align="center">
   <img alt="L3.7" src="https://img.shields.io/badge/L3.7-endurecimiento-10E0A0?style=for-the-badge&labelColor=101828">
-  <img alt="653 tests" src="https://img.shields.io/badge/tests-653-10E0A0?style=for-the-badge&labelColor=101828">
+  <img alt="688 tests" src="https://img.shields.io/badge/tests-688-10E0A0?style=for-the-badge&labelColor=101828">
   <img alt="offline" src="https://img.shields.io/badge/offline-100%25-10E0A0?style=for-the-badge&labelColor=101828">
 </p>
 
@@ -146,7 +146,7 @@ Los colores salen del logo: verde menta sobre azul noche.
 | Datos | SQLite, FTS5 y embeddings opcionales con FastEmbed |
 | Agente | Orquestador propio, política determinista y LLM local (llama.cpp / GGUF) |
 | Panel | React 19, TypeScript, Vite 6 y Tailwind 4 |
-| Pruebas | `unittest` (653) y `tsc` |
+| Pruebas | `unittest` (688) y `tsc` |
 
 ## Estructura del repositorio
 
@@ -159,7 +159,7 @@ cuadra/
 │   │   ├── api/           # FastAPI + panel
 │   │   └── channels/      # userbot Telethon + operador
 │   ├── migrations/        # SQL aditivo (024 = multi-categoría)
-│   ├── tests/             # 653 tests
+│   ├── tests/             # 688 tests
 │   └── scripts/           # seeds, replay y laboratorio
 ├── dashboard/             # React + Vite
 ├── cuadra_doc/            # visión, planes, runbook y bitácoras
@@ -214,15 +214,31 @@ Para una base de evaluación reproducible y sin datos reales, usa
 | `CUADRA_PIN` | `0000` | PIN del panel; `-Lan` exige un valor distinto de `0000` |
 | `CUADRA_TELETHON_API_ID` | — | Userbot (opcional) |
 | `CUADRA_TELETHON_API_HASH` | — | Userbot (opcional) |
-| `CUADRA_LLM_BASE_URL` | `http://127.0.0.1:8080/v1` | Endpoint de llama.cpp |
-| `CUADRA_LLM_MODEL` | — | Nombre o ruta de un GGUF instalado; si falta, se usa el primero de `backend/models/` |
-| `CUADRA_LLM_CTX` | `16384` | Ventana dura del modelo (consume VRAM) |
+| `CUADRA_LLM_MODE` | `local` en `.env.example` | Perfil inicial `local` o `remote`; el panel guarda el último elegido |
+| `CUADRA_LLM_BASE_URL` | `http://127.0.0.1:8080/v1` | Endpoint del perfil **remoto** (no el local) |
+| `CUADRA_LLM_MODEL` | — | Modelo del perfil **remoto** |
+| `CUADRA_LLM_LOCAL_BASE_URL` | `http://127.0.0.1:8080/v1` | Endpoint del perfil local |
+| `CUADRA_LLM_LOCAL_MODEL` | — | GGUF del perfil local; si falta, se usa el primero de `backend/models/` |
+| `CUADRA_LLM_MANAGE` | `1` | Permite iniciar/parar el llama.cpp local desde el panel |
+| `CUADRA_LLM_AUTOSTART` | `1` | Arranca el local al inicio si el perfil activo es `local` |
+| `CUADRA_LLM_CTX` | `16384` | Ventana dura del modelo local (consume VRAM) |
 | `CUADRA_LLM_MAX_PROMPT_TOKENS` | `12000` | Presupuesto blando del prompt dentro de la ventana |
 | `CUADRA_HISTORY_WINDOW` | `50` | Mensajes de historial que entran como máximo |
 | `CUADRA_PORT` | `8321` | Puerto del core y del panel |
 | `CUADRA_AGENT_TURN_WATCHDOG_S` | `180` | Watchdog de cuelgue (`0` lo apaga) |
 | `CUADRA_AGENT_GROUNDING_MODE` | `shadow` | `off`, `shadow` u `on` (hoy `on` no bloquea; ver plan L3) |
 | `CUADRA_AGENT_TOOLS_MODE` | `off` | Planner de tools (`off`/`shadow`/`on`; el dominio también debe estar activo) |
+
+El modelo activo se elige en **Salud → Motor LLM**. El selector agrupa los
+modelos por proveedor y solo muestra los visibles. La elección se guarda en
+`settings.llm.active_model_id` y sobrevive reinicios.
+
+En **Salud → Proveedores** se administran los proveedores: alias, tipo
+(OpenAI-compatible u Ollama), URL, API key, `Cargar modelos` y visibilidad por
+modelo. `llama.cpp` aparece como un proveedor local más. Al elegir un modelo
+remoto el core prueba el endpoint y detiene el motor local; si falla, mantiene el
+modelo actual. Las keys se guardan en SQLite local y no se devuelven al
+navegador.
 
 ## Pruebas
 

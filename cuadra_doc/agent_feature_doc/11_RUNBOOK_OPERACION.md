@@ -32,7 +32,8 @@ tags: [fase-5, runbook, operacion, backups, incidentes]
 ## 2. Arranque y parada
 
 ```powershell
-# Core (API + cola + Telegram). El modelo arranca solo si CUADRA_LLM_AUTOSTART=1.
+# Core (API + cola + Telegram). El modelo local arranca si el perfil activo es
+# local y CUADRA_LLM_AUTOSTART=1; el remoto no consume VRAM local.
 cd backend
 .\.venv\Scripts\python.exe -m uvicorn cuadra.main:app --host 127.0.0.1 --port 8321
 

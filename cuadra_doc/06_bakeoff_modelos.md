@@ -93,11 +93,11 @@ Con LM Studio cerrado, Bonsai-8B entra completo incluso a 16k.
 - **Modelo de operación:** `NVIDIA-Nemotron-3-Nano-4B-Q4_K_M.gguf` (instalado),
   con **contexto 16384** por defecto. Bonsai-8B es histórico y ya no está en
   `backend/models/`.
-- **Seleccionable en cualquier momento:** Cuadra no fija el modelo en el código;
-  se configura con `CUADRA_LLM_MODEL` / `CUADRA_LLM_MODEL_PATH`. El **panel web**
-  ya permite elegir entre los GGUF presentes en `backend/models/` y reiniciar el
-  servidor local.
-- Si `CUADRA_LLM_MODEL` no existe, `llm_server` usa el primer `.gguf` del
+- **Seleccionable en cualquier momento:** Cuadra no fija el modelo local en el
+  código; se configura con `CUADRA_LLM_LOCAL_MODEL` / `CUADRA_LLM_MODEL_PATH`.
+  El **panel web** permite elegir entre los GGUF de `backend/models/`, reiniciar
+  el servidor local y alternar el perfil Remoto/Local.
+- Si `CUADRA_LLM_LOCAL_MODEL` no existe, `llm_server` usa el primer `.gguf` del
   directorio. Configúralo explícitamente para no depender del orden.
 - Cambiar de modelo **no** requiere tocar código (ni el laboratorio).
 
