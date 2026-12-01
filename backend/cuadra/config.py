@@ -234,6 +234,10 @@ AGENT_GROUNDING_MODE = os.environ.get(
 AGENT_TOOL_TIMEOUT_S = float(
     os.environ.get("CUADRA_AGENT_TOOL_TIMEOUT_S", "5")
 )
+# v2 model gateway: one deadline for the whole ordered list, not per model.
+AGENT_LLM_DEADLINE_S = float(
+    os.environ.get("CUADRA_AGENT_LLM_DEADLINE_S", "60")
+)
 
 # Whisper (speech-to-text). Empty language = auto-detect ("es" in production).
 WHISPER_MODEL = os.environ.get("CUADRA_WHISPER_MODEL", "small")

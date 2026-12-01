@@ -15,7 +15,7 @@ import asyncio
 import json
 import logging
 import time
-from typing import Literal
+from typing import Awaitable, Callable, Literal
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -25,6 +25,8 @@ from cuadra.ai import llm_profiles, prompts, tracing
 from cuadra.ai.tools.base import ToolCall
 
 log = logging.getLogger("cuadra.llm")
+
+ChatFn = Callable[..., Awaitable[str]]
 
 # H-24: short pause before retrying a compose whose TCP connection was reset.
 COMPOSE_RETRY_DELAY_S = 1.0
@@ -207,15 +209,17 @@ async def chat(
     schema_name: str | None = None,
     conversation_id: int | None = None,
     job_id: int | None = None,
+    profile: llm_profiles.LlmProfile | None = None,
 ) -> str:
     """Single completion. ``schema`` (OpenAI-style JSON Schema) or ``json_object``
     request structured output where the backend supports it.
 
     Every call is persisted to ``llm_calls`` (redacted) so phase 0 can measure
-    the agent. ``purpose`` labels the call in that table.
+    the agent. ``purpose`` labels the call in that table. An explicit ``profile``
+    lets the v2 gateway try one catalog model without changing the active one.
     """
     temp = config.LLM_TEMPERATURE if temperature is None else temperature
-    profile = llm_profiles.profile()
+    profile = profile or llm_profiles.profile()
     model = profile.model
     payload: dict = {
         "model": model,
@@ -390,6 +394,7 @@ async def classify_light(
     text: str,
     *,
     conversation_id: int | None = None,
+    chat_fn: ChatFn | None = None,
 ) -> Intent:
     """Lightweight NLU: minimal prompt for intent classification only.
 
@@ -397,12 +402,13 @@ async def classify_light(
     (~2171 tokens). Intended for turns where we only need to classify, not
     compose a free-form reply.
     """
+    send = chat_fn or chat
     task = {
         "role": "user",
         "content": prompts.NLU_TASK_LIGHT.format(text=text),
     }
     messages = [*base_messages, task]
-    raw = await chat(
+    raw = await send(
         messages,
         schema=INTENT_SCHEMA,
         schema_name="intent",
@@ -433,6 +439,7 @@ async def classify_light(
         return intent
     except ValidationError as first_error:
         log.warning("NLU light output invalid, retrying once: %s", first_error)
+        # The retry uses the same transport (v2 gateway or direct v1 chat).
         correction = {
             "role": "user",
             "content": (
@@ -442,7 +449,7 @@ async def classify_light(
             ),
         }
         retry = [*messages, {"role": "assistant", "content": raw}, correction]
-        raw_retry = await chat(
+        raw_retry = await send(
             retry,
             schema=INTENT_SCHEMA,
             schema_name="intent",
@@ -603,14 +610,16 @@ async def compose(
     *,
     extra: str = "",
     conversation_id: int | None = None,
+    chat_fn: ChatFn | None = None,
 ) -> str:
+    send = chat_fn or chat
     instruction = prompts.COMPOSE_INSTRUCTION + (f"\n{extra}" if extra else "")
     messages = [
         *base_messages,
         {"role": "user", "content": f"{instruction}\n\nMENSAJE DEL CLIENTE:\n{last_message}"},
     ]
     try:
-        reply = await chat(messages, purpose="compose", conversation_id=conversation_id)
+        reply = await send(messages, purpose="compose", conversation_id=conversation_id)
         # Trace: composición LLM
         tracing.trace_call(
             "llm.compose",
@@ -636,7 +645,7 @@ async def compose(
             raise
         log.warning("compose transport error (%s); retrying once", exc.__cause__)
         await asyncio.sleep(COMPOSE_RETRY_DELAY_S)
-        return await chat(messages, purpose="compose", conversation_id=conversation_id)
+        return await send(messages, purpose="compose", conversation_id=conversation_id)
 
 
 async def summarize(
