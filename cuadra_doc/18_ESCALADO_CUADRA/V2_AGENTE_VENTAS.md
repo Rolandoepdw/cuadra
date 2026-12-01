@@ -114,8 +114,8 @@ como transporte con un adaptador aislado, no como lógica de negocio.
   sintéticos y aserciones de estado/DB; baseline por modelo; gates de regresión;
   métricas de herramientas end-to-end y rúbrica de calidad; manifiesto por
   corrida.
-- **Documentación canónica:** arquitectura, runbook, ADR, evaluación y perfil de
-  portafolio; el resto queda fechado y archivado.
+- **Documentación canónica:** arquitectura, runbook, ADR y evaluación; el resto
+  queda fechado y archivado.
 
 ## Non-Goals
 
@@ -713,15 +713,12 @@ Selector
   Goldfish.
 - `cuadra_doc/18_ESCALADO_CUADRA/03_EVALUACION.md` — catálogo, baseline, gates y
   rúbrica de calidad.
-- `cuadra_doc/18_ESCALADO_CUADRA/PORTFOLIO_CAPTURAS.md` — seed sintético, perfil
-  local y capturas.
 - `cuadra_doc/reports/2026-11-29_LAB_CONTRATO_SEMANTICO.md` — evidencia de
   modelos y contrato semántico.
 - `cuadra_doc/00_decisiones.md` — decisiones vigentes; se actualiza con v2.
 - `cuadra_doc/01_arquitectura.md` — arquitectura actual y límites.
 - `cuadra_doc/agent_feature_doc/17_TRIAGE_AUDITORIA.md` — hallazgos y cierre.
 - `backend/scripts/lab/semantic_contract.py` — lab reproducible.
-- `backend/scripts/seed_portfolio.py` — seed sintético de todas las vistas.
 
 ## Future Improvements
 
@@ -882,7 +879,6 @@ Selector
 | `cuadra_doc/18_ESCALADO_CUADRA/01_RUNBOOK.md` | Crear | Arranque, parada, incidentes, WhatsApp, modelos, rollback. |
 | `cuadra_doc/18_ESCALADO_CUADRA/02_ADR.md` | Crear | Decisiones irreversibles: ledger, deals, canales, modelo, DB. |
 | `cuadra_doc/18_ESCALADO_CUADRA/03_EVALUACION.md` | Crear | Catálogo, baseline, gates, manifiesto, rúbrica y etiquetado. |
-| `cuadra_doc/18_ESCALADO_CUADRA/PORTFOLIO_CAPTURAS.md` | Crear | Seed sintético, perfil local, capturas y límites del cambio remoto↔local. |
 
 ### Orden de implementación
 

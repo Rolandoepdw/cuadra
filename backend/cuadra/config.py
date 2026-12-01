@@ -36,7 +36,7 @@ _PROCESS_LLM_MODE = os.environ.get("CUADRA_LLM_MODE", "").strip().lower()
 _load_env_file()
 
 DATA_DIR = Path(os.environ.get("CUADRA_DATA_DIR", BASE_DIR / "data"))
-DB_PATH = Path(os.environ.get("CUADRA_DB_PATH", DATA_DIR / "cuadra.db"))
+DB_PATH = DATA_DIR / "cuadra.db"
 PHOTOS_DIR = DATA_DIR / "fotos"
 AUDIOS_DIR = DATA_DIR / "audios"
 IMAGES_DIR = DATA_DIR / "images"

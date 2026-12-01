@@ -11,7 +11,7 @@
 #   .\start_cuadra.ps1                    # foreground, only this laptop
 #   .\start_cuadra.ps1 -Background        # background, log to data\logs\core.out.log
 #   .\start_cuadra.ps1 -Lan               # also reachable from the phone (needs a real PIN)
-#   .\start_cuadra.ps1 -Portfolio -LocalLlm # demo DB + local GGUF for screenshots
+#   .\start_cuadra.ps1 -LocalLlm           # force the local GGUF profile for this run
 #
 # A-02/A-03: the default bind is loopback. Exposing the dashboard on the LAN
 # requires an explicit -Lan and a PIN other than 0000.
@@ -22,7 +22,6 @@ param(
     [int]$Port = 8321,
     [switch]$Background,
     [switch]$Lan,
-    [switch]$Portfolio,
     [switch]$LocalLlm
 )
 
@@ -68,9 +67,8 @@ try {
 
     # These values belong to this launch only. Save the console's previous values
     # and restore them in finally: a later plain `start_cuadra.ps1` in the same
-    # terminal must not silently keep the portfolio DB or the local profile.
+    # terminal must not silently keep the local profile.
     $profileEnv = @(
-        "CUADRA_DB_PATH",
         "CUADRA_LLM_MODE",
         "CUADRA_LLM_MANAGE",
         "CUADRA_LLM_AUTOSTART",
@@ -78,10 +76,6 @@ try {
     )
     foreach ($name in $profileEnv) {
         $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
-    }
-    if ($Portfolio) {
-        # Portfolio/screenshot profile: a separate synthetic DB.
-        $env:CUADRA_DB_PATH = Join-Path $backend "data\portfolio.db"
     }
     if ($LocalLlm) {
         # Force the local profile for this run. The remote LLM_* values from .env
@@ -151,9 +145,6 @@ try {
 
     Write-Host ""
     Write-Host "  Cuadra arrancando..." -ForegroundColor Cyan
-    if ($Portfolio) {
-        Write-Host "  Perfil:  portafolio ($env:CUADRA_DB_PATH)" -ForegroundColor DarkGray
-    }
     if ($LocalLlm) {
         Write-Host "  Modelo:  local ($env:CUADRA_LLM_LOCAL_MODEL)" -ForegroundColor DarkGray
     }
