@@ -759,8 +759,9 @@ Selector
 | `backend/migrations/027_v2_state.sql` | Hecho | `conversation_events`, `conversation_state`, `deals`, `turn_decisions`, `llm_attempts`, `llm_usage`, `alerts`, `channel_threads`, `customer_ci`, `customer_merge_candidates`, `feature_flags`, `outbox`. |
 | `backend/migrations/028_v2_cutover.sql` | Pendiente | Añadir `engine`, `engine_version`, `state_version`, `model_profile` a conversaciones/deals/turnos; índices; backfill de v1; columnas de engine/lease en jobs. |
 
-> Estado de la fase 0 (2026-12-01): `v1-stable` creado, rama `v2` activa y
-> migración `027_v2_state.sql` aplicada de forma aditiva. Suite: 693 tests.
+> Estado de la fase 0 (2026-12-01): `v1-stable` creado, rama `v2` activa,
+> migración `027_v2_state.sql`, ledger/fold reproducible y contrato de evaluación
+> con 8 escenarios. Suite: 701 tests.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
@@ -855,8 +856,8 @@ Selector
 
 | Archivo | Acción | Razón |
 |---|---|---|
-| `backend/tests/golden/conversations/` | Crear | Catálogo inicial reutilizable (empezar con 20–30 escenarios, crecer) en JSONL, con estado/DB esperados y PII sintética. |
-| `backend/scripts/eval_conversations.py` | Crear | Runner de escenarios sobre `handle_turn` real; baseline, gate/nightly y manifiesto. |
+| `backend/tests/golden/conversations/` | Hecho | Contrato JSONL y 8 escenarios iniciales; crecer a 20–30 antes del baseline. |
+| `backend/scripts/eval_conversations.py` | En progreso | Valida e inspecciona el catálogo; la ejecución se conecta cuando exista `handle_turn` v2. |
 | `backend/scripts/check_v2_gates.py` | Crear | Gates de regresión: duplicados, invención, rechazo, escalaciones, herramientas, p95, coste y CI. |
 | `backend/scripts/reconcile_v2_cutover.py` | Crear | Reconciliar ventas abiertas, escalaciones y despachos antes de encender v2. |
 | `backend/scripts/product_quality.py` | Crear | Reporte de completitud de catálogo: specs, imágenes, beneficios, garantía. |
@@ -882,7 +883,7 @@ Selector
 | `cuadra_doc/18_ESCALADO_CUADRA/00_ARQUITECTURA.md` | Crear | Documento canónico de arquitectura v2. |
 | `cuadra_doc/18_ESCALADO_CUADRA/01_RUNBOOK.md` | Crear | Arranque, parada, incidentes, WhatsApp, modelos, rollback. |
 | `cuadra_doc/18_ESCALADO_CUADRA/02_ADR.md` | Crear | Decisiones irreversibles: ledger, deals, canales, modelo, DB. |
-| `cuadra_doc/18_ESCALADO_CUADRA/03_EVALUACION.md` | Crear | Catálogo, baseline, gates, manifiesto, rúbrica y etiquetado. |
+| `cuadra_doc/18_ESCALADO_CUADRA/03_EVALUACION.md` | Hecho | Catálogo, baseline, gates, manifiesto, rúbrica y etiquetado. |
 
 ### Orden de implementación
 
