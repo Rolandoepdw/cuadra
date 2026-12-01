@@ -25,6 +25,13 @@ def get_message(conn, message_id: int) -> dict:
     return _row_to_message(row)
 
 
+def get_by_key(conn, idempotency_key: str) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM outbox WHERE idempotency_key = ?", (idempotency_key,)
+    ).fetchone()
+    return _row_to_message(row) if row else None
+
+
 def list_outbox(conn, status: str | None = None, limit: int = 100) -> list[dict]:
     if status:
         rows = conn.execute(
