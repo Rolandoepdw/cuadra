@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="dashboard/public/logo.png" alt="Cuadra" width="150">
+  <img src="docs/cover.jpg" alt="Cuadra — Agente de ventas con IA local" width="100%">
 </p>
 
 <h1 align="center">Cuadra</h1>
