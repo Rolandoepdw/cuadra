@@ -108,17 +108,23 @@ async def handle_turn(
     )
     understanding = await understand(context, turn.text)
     tools = await run_tools(context, understanding)
+    focus_product_id = tools.data.get("focus_product_id")
+    if focus_product_id is not None:
+        context = replace(context, focus_product_id=int(focus_product_id))
     if tools.evidence:
         understanding = replace(understanding, evidence=tuple(tools.evidence))
         context = replace(context, catalog_ready=True)
     decision = policy.decide(context, understanding)
 
     reply = await compose(context, understanding, decision, tools)
+    state_payload: dict[str, Any] = {"mode": decision.mode_after.value}
+    if context.focus_product_id is not None:
+        state_payload["focus_product_id"] = context.focus_product_id
     events.append_event(
         conn,
         turn.conversation_id,
         "state_changed",
-        {"mode": decision.mode_after.value},
+        state_payload,
         actor="bot",
         idempotency_key=f"{turn.turn_key}:state",
     )

@@ -763,7 +763,8 @@ Selector
 > Estado de la fase 0 (2026-12-01): `v1-stable` creado, rama `v2` activa,
 > migraciones `027`/`028`, ledger/fold reproducible, deals, identidad CI con
 > fusión auditada, outbox idempotente, statechart/behavior tree puros, runtime
-> mínimo de turno y contrato de evaluación con 8 escenarios. Suite: 735 tests.
+> mínimo de turno conectado a NLU, tools de catálogo y composición v1, y contrato
+> de evaluación con 8 escenarios. Suite: 743 tests.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
@@ -801,7 +802,8 @@ Selector
 | `backend/cuadra/agent/playbook.py` | Crear | Etapas comerciales, objetivos, objeciones y límites de descuento. |
 | `backend/cuadra/agent/prompts.py` | Crear | Prompts v2 para entender, proponer movimiento y redactar; no mezclar con prompts v1. |
 | `backend/cuadra/agent/composer.py` | Crear | Composición y guardrails; movimientos sin LLM solo cuando el contrato lo permite y nunca para simular un modelo caído. |
-| `backend/cuadra/agent/runtime.py` | Hecho (mínimo) | Orquesta ledger, fold, policy, tools inyectadas, composición y outbox; falta conectar LLM/tools reales. |
+| `backend/cuadra/agent/runtime.py` | Hecho (mínimo) | Orquesta ledger, fold, policy, tools inyectadas, composición y outbox. |
+| `backend/cuadra/agent/adapters.py` | Hecho (transitorio) | Puente al NLU, tools de catálogo y composición v1; lo reemplaza el gateway v2 y los prompts propios. |
 | `backend/cuadra/ai/orchestrator.py` | Modificar | Selección de engine v1/v2; no duplicar lógica; v1 queda como legacy. |
 | `backend/cuadra/ai/handlers.py` | Modificar | `process_turn` v2, `send_message` por outbox, `tcp_process` v2, `dispatch_sale` con deal. |
 | `backend/cuadra/ai/guardrails.py` | Modificar | Rule IDs, etapa, intento, contrato; validación de `TurnUnderstanding` y `MoveProposal`. |

@@ -1,0 +1,245 @@
+"""Transitional adapters: v2 contracts on top of the v1 model and read tools.
+
+The v2 runtime owns the turn (ledger, policy, outbox). These adapters only
+translate: classify the message, collect catalog evidence and compose the reply.
+They are deliberately small and replaceable by the v2 model gateway later.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from cuadra import config
+from cuadra.ai import llm
+from cuadra.ai.context import ContextBuilder, build_nlu_messages
+from cuadra.ai.tools import base as tools_base
+from cuadra.ai.tools import catalog as catalog_tools
+from cuadra.ai.tools import escalations as escalations_tools
+from cuadra.ai.tools import memory as memory_tools
+from cuadra.ai.tools import sales as sales_tools
+from cuadra.agent.contracts import Intent, TurnContext, Understanding
+from cuadra.agent.runtime import ToolSnapshot
+from cuadra.domain import catalog, conversations
+
+_INTENT_MAP = {
+    "consulta_precio": Intent.PRICE,
+    "consulta_stock": Intent.STOCK,
+    "consulta_dato": Intent.SPEC,
+    "comparar": Intent.COMPARE,
+    "comprar": Intent.BUY,
+    "queja": Intent.COMPLAINT,
+    "otro": Intent.OTHER,
+}
+
+_QUESTION_INTENTS = frozenset(
+    {Intent.PRICE, Intent.STOCK, Intent.SPEC, Intent.COMPARE}
+)
+
+# The v1 light NLU has no rejection label; keep the same conservative phrases
+# the sale flow already protects so v2 never keeps pushing after a "no".
+_REJECTION = re.compile(
+    r"\bno\s+lo\s+quiero\b|"
+    r"\bno\s+me\s+interesa\b|"
+    r"\bno\s*,?\s*gracias\b|"
+    r"\bya\s+no\b|"
+    r"\bd[eé]jalo\b|"
+    r"\bolv[ií]dalo\b",
+    re.IGNORECASE,
+)
+
+
+@dataclass
+class _ToolFrame:
+    """Minimum `TurnFrame` contract used by the closed tool registry."""
+
+    conn: Any
+    conversation: dict
+    text: str = ""
+    cache: dict = field(default_factory=dict)
+
+
+def build_registry() -> tools_base.Registry:
+    """Fresh closed registry; v2 does not depend on the orchestrator import."""
+    registry = tools_base.Registry()
+    catalog_tools.register(registry)
+    sales_tools.register(registry)
+    memory_tools.register(registry)
+    escalations_tools.register(registry)
+    return registry
+
+
+def map_intent(intent: llm.Intent, text: str = "") -> Understanding:
+    """Translate the v1 NLU shape into the pure v2 contract."""
+    mapped = _INTENT_MAP.get(intent.intencion, Intent.OTHER)
+    is_question = mapped in _QUESTION_INTENTS or bool(intent.datos_faltantes)
+    return Understanding(
+        intent=mapped,
+        product_query=intent.producto,
+        quantity=intent.cantidad,
+        missing_fields=tuple(dict.fromkeys(intent.datos_faltantes or ())),
+        is_question=is_question,
+        needs_evidence=is_question,
+        rejected=bool(_REJECTION.search(text or "")),
+        confidence=float(intent.confianza),
+    )
+
+
+def build_understand(conn, conversation):
+    """Return the runtime `understand` adapter for one conversation."""
+
+    async def understand(_context: TurnContext, text: str) -> Understanding:
+        history = conversations.recent_messages(
+            conn, int(conversation["id"]), limit=config.HISTORY_WINDOW
+        )
+        messages = build_nlu_messages(history, text)
+        intent = await llm.classify_light(
+            messages, text, conversation_id=int(conversation["id"])
+        )
+        return map_intent(intent, text)
+
+    return understand
+
+
+def _tool_error(result: tools_base.ToolResult) -> dict:
+    return {
+        "tool": result.source,
+        "code": result.error.code if result.error else "error",
+        "message": result.error.message if result.error else "",
+        "empty_reason": result.empty_reason,
+    }
+
+
+def build_tools(conn, conversation, *, registry=None):
+    """Return the runtime `run_tools` adapter.
+
+    Only read tools are called. A failed or empty read leaves the evidence
+    empty, which makes the policy hand off instead of inventing an answer.
+    """
+    tools = registry or build_registry()
+
+    async def run_tools(
+        context: TurnContext, understanding: Understanding
+    ) -> ToolSnapshot:
+        frame = _ToolFrame(conn=conn, conversation=conversation)
+        evidence: list[str] = []
+        data: dict[str, Any] = {}
+        errors: list[dict] = []
+
+        query = (understanding.product_query or "").strip()
+        product_id = understanding.product_id or context.focus_product_id
+        candidates: list[dict] = []
+
+        if query:
+            search = tools.run("catalog.search", {"query": query, "limit": 5}, frame)
+            if search.ok and isinstance(search.data, dict):
+                candidates = list(search.data.get("products") or [])
+                data["search"] = search.data
+                if candidates:
+                    product_id = int(candidates[0]["id"])
+                    evidence.append("catalog.search")
+                else:
+                    data["empty_reason"] = search.empty_reason or "no_match"
+            else:
+                errors.append(_tool_error(search))
+
+        if product_id is not None:
+            detail = tools.run("catalog.get", {"product_id": int(product_id)}, frame)
+            if detail.ok and isinstance(detail.data, dict):
+                data["focus_product_id"] = int(product_id)
+                data["product"] = detail.data
+                evidence.append("catalog.get")
+                if detail.data.get("precio") is not None:
+                    evidence.append("catalog.price")
+            else:
+                errors.append(_tool_error(detail))
+
+        if product_id is not None and understanding.intent == Intent.STOCK:
+            stock = tools.run(
+                "catalog.check_stock",
+                {"product_id": int(product_id), "quantity": int(understanding.quantity or 1)},
+                frame,
+            )
+            if stock.ok:
+                data["stock"] = stock.data
+                evidence.append("catalog.stock")
+            else:
+                errors.append(_tool_error(stock))
+
+        if errors:
+            data["errors"] = errors
+        if candidates:
+            data["candidates"] = candidates
+        return ToolSnapshot(evidence=tuple(evidence), data=data)
+
+    return run_tools
+
+
+def _public_evidence(tools: ToolSnapshot) -> list[dict]:
+    evidence: list[dict] = []
+    product = tools.data.get("product")
+    if isinstance(product, dict):
+        evidence.append({"tool": "catalog.get", "data": product})
+    stock = tools.data.get("stock")
+    if isinstance(stock, dict):
+        evidence.append({"tool": "catalog.check_stock", "data": stock})
+    return evidence
+
+
+def build_compose(conn, conversation, text: str):
+    """Return the runtime `compose` adapter for one turn."""
+
+    async def compose(context, understanding, decision, tools) -> str:
+        history = conversations.recent_messages(
+            conn, int(conversation["id"]), limit=config.HISTORY_WINDOW
+        )
+        legacy_context = conversations.get_context(conn, int(conversation["id"]))
+        product_id = tools.data.get("focus_product_id")
+        product = None
+        if product_id is not None:
+            try:
+                product = catalog.get_product(conn, int(product_id))
+            except catalog.NotFound:
+                product = None
+        candidates = [
+            row
+            for row in tools.data.get("candidates") or []
+            if isinstance(row, dict) and row.get("id") != product_id
+        ]
+        messages, _ = ContextBuilder(
+            conn,
+            conversation,
+            context=legacy_context,
+            evidence=_public_evidence(tools),
+        ).build_with_turn(
+            history,
+            product=product,
+            candidates=candidates,
+            turn_text=text,
+        )
+        extra = (
+            f"Movimiento decidido: {decision.move.value}. "
+            f"Motivo: {decision.reason}. "
+            f"Evidencia de este turno: {json.dumps(_public_evidence(tools), ensure_ascii=False, default=str)}. "
+            "No afirmes nada que no esté en la evidencia; si falta un dato, "
+            "dilo y ofrece verificarlo."
+        )
+        return await llm.compose(
+            messages,
+            text,
+            extra=extra,
+            conversation_id=int(conversation["id"]),
+        )
+
+    return compose
+
+
+def build_adapters(conn, conversation, text: str, *, registry=None):
+    """Bundle the three runtime hooks for a single turn."""
+    return (
+        build_understand(conn, conversation),
+        build_tools(conn, conversation, registry=registry),
+        build_compose(conn, conversation, text),
+    )

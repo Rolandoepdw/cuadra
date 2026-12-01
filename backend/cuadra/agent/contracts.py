@@ -49,6 +49,7 @@ class Intent(StrEnum):
 class Understanding:
     intent: Intent = Intent.OTHER
     product_id: int | None = None
+    product_query: str | None = None
     quantity: int | None = None
     missing_fields: tuple[str, ...] = ()
     objection: str | None = None
