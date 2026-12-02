@@ -50,6 +50,7 @@ class TurnResult:
     escalation_id: int | None = None
     sale_id: int | None = None
     order_code: str | None = None
+    sale_status: str | None = None
     sale_error: str | None = None
     tools: ToolSnapshot = field(default_factory=ToolSnapshot)
 
@@ -329,6 +330,7 @@ async def handle_turn(
         escalation_id=escalation_id,
         sale_id=int(sale["id"]) if sale is not None else None,
         order_code=sale["order_code"] if sale is not None else None,
+        sale_status=sale["status"] if sale is not None else None,
         sale_error=sale_error,
         tools=tools,
     )

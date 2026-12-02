@@ -5,12 +5,12 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from cuadra import config, db
 from cuadra.agent import flags, inbound
 from cuadra.agent.contracts import Understanding
-from cuadra.agent.runtime import ToolSnapshot
+from cuadra.agent.runtime import ToolSnapshot, TurnResult
 from cuadra.ai import handlers
 from cuadra.domain import conversations, turns
 
@@ -152,3 +152,32 @@ class V2EngineBridgeTests(unittest.TestCase):
             result = asyncio.run(run())
         self.assertEqual(result.reply, "Hola desde v2")
         self.assertEqual(turns.get(self.conn, self.turn["id"])["status"], "DONE")
+
+    def test_followups_queue_dispatch_and_escalation_once(self):
+        result = TurnResult(
+            conversation_id=int(self.conversation["id"]),
+            reply="ok",
+            decision=None,
+            state={},
+            outbox_id=1,
+            sale_id=7,
+            sale_status="PENDING_DISPATCH",
+            escalation_id=3,
+        )
+        runtime_turn = AsyncMock(return_value=result)
+        with (
+            patch(
+                "cuadra.agent.inbound.adapters.build_adapters",
+                return_value=(None, None, None),
+            ),
+            patch("cuadra.agent.inbound.runtime.handle_turn", new=runtime_turn),
+        ):
+            asyncio.run(inbound.handle_turn(self.conn, self.conversation, self.turn))
+            asyncio.run(inbound.handle_turn(self.conn, self.conversation, self.turn))
+
+        jobs = self.conn.execute(
+            "SELECT type, payload_json FROM jobs ORDER BY id"
+        ).fetchall()
+        self.assertEqual([row["type"] for row in jobs], ["send_escalation", "dispatch_sale"])
+        self.assertIn('"escalation_id": 3', jobs[0]["payload_json"])
+        self.assertIn('"sale_id": 7', jobs[1]["payload_json"])
