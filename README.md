@@ -11,7 +11,7 @@
 
 <p align="center">
   <img alt="L3.7" src="https://img.shields.io/badge/L3.7-endurecimiento-10E0A0?style=for-the-badge&labelColor=101828">
-  <img alt="735 tests" src="https://img.shields.io/badge/tests-786-10E0A0?style=for-the-badge&labelColor=101828">
+  <img alt="735 tests" src="https://img.shields.io/badge/tests-788-10E0A0?style=for-the-badge&labelColor=101828">
   <img alt="offline" src="https://img.shields.io/badge/offline-100%25-10E0A0?style=for-the-badge&labelColor=101828">
 </p>
 
@@ -146,7 +146,7 @@ Los colores salen del logo: verde menta sobre azul noche.
 | Datos | SQLite, FTS5 y embeddings opcionales con FastEmbed |
 | Agente | Orquestador propio, política determinista y LLM local (llama.cpp / GGUF) |
 | Panel | React 19, TypeScript, Vite 6 y Tailwind 4 |
-| Pruebas | `unittest` (786) y `tsc` |
+| Pruebas | `unittest` (788) y `tsc` |
 
 ## Estructura del repositorio
 
@@ -159,7 +159,7 @@ cuadra/
 │   │   ├── api/           # FastAPI + panel
 │   │   └── channels/      # userbot Telethon + operador
 │   ├── migrations/        # SQL aditivo (024 = multi-categoría)
-│   ├── tests/             # 786 tests
+│   ├── tests/             # 788 tests
 │   └── scripts/           # seeds, replay y laboratorio
 ├── dashboard/             # React + Vite
 ├── cuadra_doc/            # visión, planes, runbook y bitácoras
@@ -206,6 +206,23 @@ de los grupos. `backend/data/` está ignorado por git. El esquema y un ejemplo
 están en [`cuadra_doc/09_seed_demo_data.md`](cuadra_doc/09_seed_demo_data.md).
 Para una base de evaluación reproducible y sin datos reales, usa
 `scripts\seed_l3_eval.py` (ver `cuadra_doc/agent_feature_doc/16_GUIA_EVALUACION_L3.md`).
+
+
+Para el mundo v2 realista (TCP `@rolandopl`, 8 municipios, 5 categorías y 25
+productos detallados):
+
+```powershell
+cd backend
+.venv\Scripts\python.exe scripts\seed_v2.py --dry-run
+.venv\Scripts\python.exe scripts\seed_v2.py --reset
+```
+
+El catálogo vive en `backend/seeds/v2_catalog.json` (versionado). Los
+identificadores de Telegram van en `backend/data/seed_v2.json` (ignorado por
+git); el ejemplo está en `backend/seeds/seed_v2.secrets.example.json`.
+`--reset` conserva `llm_providers`, `llm_models`, `settings` y
+`schema_migrations`, y crea un backup en `backend/data/archive/` antes de
+limpiar.
 
 ## Variables de entorno
 

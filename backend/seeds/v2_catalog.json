@@ -1,0 +1,475 @@
+{
+  "supplier": {
+    "name": "Rolando",
+    "business_alias": "@rolandopl",
+    "whatsapp_phone": "",
+    "delivery_zone": "La Habana",
+    "payment_terms": "Contra entrega",
+    "priority": 10,
+    "notes": "TCP principal de tecnologia y hogar"
+  },
+  "zones": [
+    "Playa",
+    "Marianao",
+    "La Lisa",
+    "Cerro",
+    "Plaza de la Revolucion",
+    "Centro Habana",
+    "Diez de Octubre",
+    "Guanabacoa"
+  ],
+  "categories": [
+    "Laptops",
+    "Smartphones",
+    "Audio",
+    "Hogar",
+    "Accesorios"
+  ],
+  "products": [
+    {
+      "name": "Lenovo ThinkPad E14 Gen 5",
+      "category": "Laptops",
+      "description": "Laptop empresarial Lenovo ThinkPad E14 Gen 5\nIntel Core i5-1335U\n16 GB RAM\n512 GB SSD NVMe\nPantalla 14\" Full HD\nWindows 11 Pro",
+      "price": 850.0,
+      "currency": "USD",
+      "commission": 65.0,
+      "commission_currency": "USD",
+      "stock": 4,
+      "status": "ACTIVE",
+      "specifications": {
+        "procesador": "Intel Core i5-1335U",
+        "ram": "16 GB",
+        "almacenamiento": "512 GB SSD NVMe",
+        "pantalla": "14 pulgadas Full HD",
+        "sistema": "Windows 11 Pro",
+        "garantia": "6 meses"
+      }
+    },
+    {
+      "name": "ASUS ZenBook 14 OLED",
+      "category": "Laptops",
+      "description": "Laptop ultraligera ASUS ZenBook 14 OLED\nAMD Ryzen 7 7730U\n16 GB RAM\n1 TB SSD NVMe\nPantalla 14\" OLED 2.8K\nWindows 11 Home",
+      "price": 980.0,
+      "currency": "USD",
+      "commission": 75.0,
+      "commission_currency": "USD",
+      "stock": 2,
+      "status": "ACTIVE",
+      "specifications": {
+        "procesador": "AMD Ryzen 7 7730U",
+        "ram": "16 GB",
+        "almacenamiento": "1 TB SSD NVMe",
+        "pantalla": "14 pulgadas OLED 2.8K",
+        "peso": "1.39 kg",
+        "garantia": "6 meses"
+      }
+    },
+    {
+      "name": "HP Pavilion 15",
+      "category": "Laptops",
+      "description": "Laptop HP Pavilion 15\nIntel Core i5-1235U\n8 GB RAM\n512 GB SSD\nPantalla 15.6\" Full HD\nWindows 11 Home",
+      "price": 720.0,
+      "currency": "USD",
+      "commission": 55.0,
+      "commission_currency": "USD",
+      "stock": 6,
+      "status": "ACTIVE",
+      "specifications": {
+        "procesador": "Intel Core i5-1235U",
+        "ram": "8 GB",
+        "almacenamiento": "512 GB SSD",
+        "pantalla": "15.6 pulgadas Full HD",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Acer Aspire 5",
+      "category": "Laptops",
+      "description": "Laptop Acer Aspire 5\nAMD Ryzen 5 7530U\n16 GB RAM\n512 GB SSD NVMe\nPantalla 15.6\" Full HD\nWindows 11 Home",
+      "price": 650.0,
+      "currency": "USD",
+      "commission": 50.0,
+      "commission_currency": "USD",
+      "stock": 1,
+      "status": "ACTIVE",
+      "specifications": {
+        "procesador": "AMD Ryzen 5 7530U",
+        "ram": "16 GB",
+        "almacenamiento": "512 GB SSD NVMe",
+        "pantalla": "15.6 pulgadas Full HD",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Dell Latitude 5430",
+      "category": "Laptops",
+      "description": "Laptop corporativa Dell Latitude 5430\nIntel Core i7-1255U\n16 GB RAM\n512 GB SSD NVMe\nPantalla 14\" Full HD\nWindows 11 Pro",
+      "price": 1100.0,
+      "currency": "USD",
+      "commission": 85.0,
+      "commission_currency": "USD",
+      "stock": 0,
+      "status": "OUT_OF_STOCK",
+      "zones": ["Playa", "Marianao", "La Lisa"],
+      "specifications": {
+        "procesador": "Intel Core i7-1255U",
+        "ram": "16 GB",
+        "almacenamiento": "512 GB SSD NVMe",
+        "pantalla": "14 pulgadas Full HD",
+        "garantia": "6 meses"
+      }
+    },
+    {
+      "name": "Xiaomi Redmi Note 13 4G",
+      "category": "Smartphones",
+      "description": "Telefono Xiaomi Redmi Note 13 4G\n8 GB RAM\n256 GB almacenamiento\nCamara principal 108 MP\nBateria 5000 mAh\nCarga rapida 33 W",
+      "price": 230.0,
+      "currency": "USD",
+      "commission": 20.0,
+      "commission_currency": "USD",
+      "stock": 10,
+      "status": "ACTIVE",
+      "specifications": {
+        "ram": "8 GB",
+        "almacenamiento": "256 GB",
+        "camara": "108 MP",
+        "bateria": "5000 mAh",
+        "carga": "33 W",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Samsung Galaxy A15",
+      "category": "Smartphones",
+      "description": "Telefono Samsung Galaxy A15\n6 GB RAM\n128 GB almacenamiento\nCamara principal 50 MP\nBateria 5000 mAh\nPantalla Super AMOLED 6.5\"",
+      "price": 195.0,
+      "currency": "USD",
+      "commission": 18.0,
+      "commission_currency": "USD",
+      "stock": 7,
+      "status": "ACTIVE",
+      "specifications": {
+        "ram": "6 GB",
+        "almacenamiento": "128 GB",
+        "camara": "50 MP",
+        "bateria": "5000 mAh",
+        "pantalla": "6.5 pulgadas Super AMOLED",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "iPhone 13 128 GB",
+      "category": "Smartphones",
+      "description": "Telefono Apple iPhone 13\n128 GB almacenamiento\nChip A15 Bionic\nCamara dual 12 MP\nPantalla 6.1\" Super Retina XDR\nFace ID",
+      "price": 620.0,
+      "currency": "USD",
+      "commission": 50.0,
+      "commission_currency": "USD",
+      "stock": 2,
+      "status": "ACTIVE",
+      "specifications": {
+        "almacenamiento": "128 GB",
+        "procesador": "Apple A15 Bionic",
+        "camara": "dual 12 MP",
+        "pantalla": "6.1 pulgadas Super Retina XDR",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Motorola Moto G84 5G",
+      "category": "Smartphones",
+      "description": "Telefono Motorola Moto G84 5G\n12 GB RAM\n256 GB almacenamiento\nCamara 50 MP con OIS\nBateria 5000 mAh\nPantalla pOLED 6.5\"",
+      "price": 280.0,
+      "currency": "USD",
+      "commission": 25.0,
+      "commission_currency": "USD",
+      "stock": 5,
+      "status": "ACTIVE",
+      "specifications": {
+        "ram": "12 GB",
+        "almacenamiento": "256 GB",
+        "camara": "50 MP con OIS",
+        "bateria": "5000 mAh",
+        "red": "5G",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Honor X8b",
+      "category": "Smartphones",
+      "description": "Telefono Honor X8b\n8 GB RAM\n256 GB almacenamiento\nCamara principal 108 MP\nPantalla AMOLED 6.7\"\nBateria 4500 mAh",
+      "price": 250.0,
+      "currency": "USD",
+      "commission": 22.0,
+      "commission_currency": "USD",
+      "stock": 0,
+      "status": "OUT_OF_STOCK",
+      "specifications": {
+        "ram": "8 GB",
+        "almacenamiento": "256 GB",
+        "camara": "108 MP",
+        "bateria": "4500 mAh",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "JBL Tune 520BT",
+      "category": "Audio",
+      "description": "Audifonos inalambricos JBL Tune 520BT\nBluetooth 5.3\nHasta 57 horas de bateria\nSonido JBL Pure Bass\nControl de llamadas",
+      "price": 55.0,
+      "currency": "USD",
+      "commission": 6.0,
+      "commission_currency": "USD",
+      "stock": 12,
+      "status": "ACTIVE",
+      "specifications": {
+        "conexion": "Bluetooth 5.3",
+        "bateria": "hasta 57 horas",
+        "tipo": "on-ear",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Sony WH-CH520",
+      "category": "Audio",
+      "description": "Audifonos inalambricos Sony WH-CH520\nBluetooth 5.2\nHasta 50 horas de bateria\nCarga rapida USB-C\nMicrofono integrado",
+      "price": 65.0,
+      "currency": "USD",
+      "commission": 7.0,
+      "commission_currency": "USD",
+      "stock": 8,
+      "status": "ACTIVE",
+      "specifications": {
+        "conexion": "Bluetooth 5.2",
+        "bateria": "hasta 50 horas",
+        "tipo": "on-ear",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Xiaomi Redmi Buds 5",
+      "category": "Audio",
+      "description": "Audifonos Xiaomi Redmi Buds 5\nCancelacion activa de ruido 46 dB\nBluetooth 5.3\nHasta 40 horas con estuche\nResistencia al agua IP54",
+      "price": 35.0,
+      "currency": "USD",
+      "commission": 4.0,
+      "commission_currency": "USD",
+      "stock": 15,
+      "status": "ACTIVE",
+      "specifications": {
+        "conexion": "Bluetooth 5.3",
+        "anc": "46 dB",
+        "bateria": "hasta 40 horas con estuche",
+        "resistencia": "IP54",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "JBL Go 4",
+      "category": "Audio",
+      "description": "Parlante portatil JBL Go 4\nBluetooth 5.3\nResistencia al agua y polvo IP67\nHasta 7 horas de bateria\nSonido JBL Pro",
+      "price": 45.0,
+      "currency": "USD",
+      "commission": 5.0,
+      "commission_currency": "USD",
+      "stock": 9,
+      "status": "ACTIVE",
+      "specifications": {
+        "conexion": "Bluetooth 5.3",
+        "bateria": "hasta 7 horas",
+        "resistencia": "IP67",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Soundcore Life Q30",
+      "category": "Audio",
+      "description": "Audifonos Soundcore Life Q30\nCancelacion activa de ruido\nHasta 40 horas de bateria\nModo transparencia\nBluetooth 5.0",
+      "price": 75.0,
+      "currency": "USD",
+      "commission": 8.0,
+      "commission_currency": "USD",
+      "stock": 2,
+      "status": "ACTIVE",
+      "specifications": {
+        "conexion": "Bluetooth 5.0",
+        "anc": "hibrida",
+        "bateria": "hasta 40 horas",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Freidora de aire Oster 5L",
+      "category": "Hogar",
+      "description": "Freidora de aire Oster\nCapacidad 5 litros\nPotencia 1500 W\n8 programas de coccion\nTemporizador 60 minutos",
+      "price": 120.0,
+      "currency": "USD",
+      "commission": 12.0,
+      "commission_currency": "USD",
+      "stock": 5,
+      "status": "ACTIVE",
+      "specifications": {
+        "capacidad": "5 litros",
+        "potencia": "1500 W",
+        "programas": "8",
+        "garantia": "6 meses"
+      }
+    },
+    {
+      "name": "Cafetera Philips 1.2L",
+      "category": "Hogar",
+      "description": "Cafetera electrica Philips\nCapacidad 1.2 litros\nPotencia 1000 W\nJarra de vidrio\nFiltro permanente",
+      "price": 65.0,
+      "currency": "USD",
+      "commission": 7.0,
+      "commission_currency": "USD",
+      "stock": 6,
+      "status": "ACTIVE",
+      "specifications": {
+        "capacidad": "1.2 litros",
+        "potencia": "1000 W",
+        "jarra": "vidrio",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Licuadora Oster 600W",
+      "category": "Hogar",
+      "description": "Licuadora Oster\nPotencia 600 W\nCapacidad 1.5 litros\nVaso de vidrio\n3 velocidades",
+      "price": 70.0,
+      "currency": "USD",
+      "commission": 8.0,
+      "commission_currency": "USD",
+      "stock": 4,
+      "status": "ACTIVE",
+      "specifications": {
+        "potencia": "600 W",
+        "capacidad": "1.5 litros",
+        "vaso": "vidrio",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Plancha de vapor Rowenta 2400W",
+      "category": "Hogar",
+      "description": "Plancha de vapor Rowenta\nPotencia 2400 W\nVapor continuo 35 g/min\nGolpe de vapor 120 g\nSuela ceramica",
+      "price": 85.0,
+      "currency": "USD",
+      "commission": 9.0,
+      "commission_currency": "USD",
+      "stock": 3,
+      "status": "ACTIVE",
+      "specifications": {
+        "potencia": "2400 W",
+        "vapor_continuo": "35 g/min",
+        "golpe_vapor": "120 g",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Ventilador de torre Holstein 45\"",
+      "category": "Hogar",
+      "description": "Ventilador de torre Holstein\nAltura 45 pulgadas\n3 velocidades\nTemporizador 8 horas\nControl remoto",
+      "price": 95.0,
+      "currency": "USD",
+      "commission": 10.0,
+      "commission_currency": "USD",
+      "stock": 0,
+      "status": "OUT_OF_STOCK",
+      "zones": ["Playa", "Marianao", "La Lisa", "Cerro"],
+      "specifications": {
+        "altura": "45 pulgadas",
+        "velocidades": "3",
+        "temporizador": "8 horas",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Mouse inalambrico Logitech M185",
+      "category": "Accesorios",
+      "description": "Mouse inalambrico Logitech M185\nConexion USB 2.4 GHz\nSensor optico 1000 dpi\nHasta 12 meses de bateria",
+      "price": 18.0,
+      "currency": "USD",
+      "commission": 2.0,
+      "commission_currency": "USD",
+      "stock": 30,
+      "status": "ACTIVE",
+      "specifications": {
+        "conexion": "USB 2.4 GHz",
+        "dpi": "1000",
+        "bateria": "hasta 12 meses",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Teclado mecanico Redragon Kumara K552",
+      "category": "Accesorios",
+      "description": "Teclado mecanico Redragon Kumara K552\nFormato TKL\nSwitches rojos\nIluminacion RGB\nCable USB",
+      "price": 45.0,
+      "currency": "USD",
+      "commission": 5.0,
+      "commission_currency": "USD",
+      "stock": 12,
+      "status": "ACTIVE",
+      "zones": ["Playa", "Marianao", "La Lisa", "Cerro"],
+      "specifications": {
+        "formato": "TKL",
+        "switches": "rojos",
+        "iluminacion": "RGB",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Power Bank Anker 20000 mAh",
+      "category": "Accesorios",
+      "description": "Power bank Anker\nCapacidad 20000 mAh\nCarga rapida 22.5 W\nSalida USB-C y USB-A\nCarga simultanea de dos equipos",
+      "price": 45.0,
+      "currency": "USD",
+      "commission": 5.0,
+      "commission_currency": "USD",
+      "stock": 8,
+      "status": "ACTIVE",
+      "specifications": {
+        "capacidad": "20000 mAh",
+        "potencia": "22.5 W",
+        "puertos": "USB-C y USB-A",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Hub USB-C UGREEN 7 en 1",
+      "category": "Accesorios",
+      "description": "Hub USB-C UGREEN\nHDMI 4K\n3 puertos USB 3.0\nLector SD y microSD\nCarga PD 100 W",
+      "price": 35.0,
+      "currency": "USD",
+      "commission": 4.0,
+      "commission_currency": "USD",
+      "stock": 10,
+      "status": "ACTIVE",
+      "zones": ["Playa", "Centro Habana", "Plaza de la Revolucion"],
+      "specifications": {
+        "hdmi": "4K",
+        "usb": "3 puertos USB 3.0",
+        "carga": "PD 100 W",
+        "garantia": "3 meses"
+      }
+    },
+    {
+      "name": "Mochila para laptop 15.6\"",
+      "category": "Accesorios",
+      "description": "Mochila para laptop\nCompartimento acolchado hasta 15.6 pulgadas\nTela impermeable\nPuerto USB externo\nBolsillo antirrobo",
+      "price": 30.0,
+      "currency": "USD",
+      "commission": 3.0,
+      "commission_currency": "USD",
+      "stock": 6,
+      "status": "PAUSED",
+      "specifications": {
+        "tamano": "hasta 15.6 pulgadas",
+        "material": "tela impermeable",
+        "puerto": "USB externo",
+        "garantia": "3 meses"
+      }
+    }
+  ]
+}
