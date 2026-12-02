@@ -52,6 +52,10 @@ class V2SaleFlowTests(unittest.TestCase):
 
     def _understand(self, text: str) -> Understanding:
         lowered = text.lower()
+        if "quiero 4 laptops" in lowered:
+            return Understanding(
+                intent=Intent.BUY, product_query="laptop", quantity=4
+            )
         if "quiero la laptop" in lowered:
             return Understanding(
                 intent=Intent.BUY, product_query="laptop", quantity=1
@@ -210,6 +214,39 @@ class V2SaleFlowTests(unittest.TestCase):
         self.assertEqual(statuses["sale_status"], "pass")
         self.assertEqual(statuses["sale_zone"], "pass")
         self.assertEqual(statuses["tools"], "pass")
+
+    def test_stock_failure_returns_a_safe_reply_without_a_sale(self):
+        self._run("turn-1", "Quiero 4 laptops")
+        self._run(
+            "turn-2",
+            "Me llamo Ana Prueba, zona Playa, Calle 1 #2, mi teléfono es 55500001",
+        )
+        result = self._run("turn-3", "Sí, dale")
+        self.assertEqual(result.decision.move.value, "HANDOFF")
+        self.assertEqual(result.sale_error, "stock")
+        self.assertIn("unidades suficientes", result.reply)
+        self.assertIsNone(result.sale_id)
+        self.assertIsNotNone(result.state["pending_offer"])
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM sales").fetchone()[0], 0
+        )
+
+    def test_coverage_failure_returns_a_safe_reply_without_a_sale(self):
+        self.conn.execute("DELETE FROM supplier_delivery_zones")
+        self.conn.commit()
+        self._run("turn-1", "Quiero la laptop")
+        self._run(
+            "turn-2",
+            "Me llamo Ana Prueba, zona Playa, Calle 1 #2, mi teléfono es 55500001",
+        )
+        result = self._run("turn-3", "Sí, dale")
+        self.assertEqual(result.decision.move.value, "HANDOFF")
+        self.assertEqual(result.sale_error, "coverage")
+        self.assertIn("no tiene entrega confirmada", result.reply)
+        self.assertIsNone(result.sale_id)
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM sales").fetchone()[0], 0
+        )
 
     def test_rejection_clears_the_offer_and_loses_the_deal(self):
         offered = self._run("turn-1", "Quiero la laptop")

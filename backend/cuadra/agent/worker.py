@@ -79,13 +79,15 @@ async def run_forever(
 ):
     """Poll the outbox forever; a delivery failure never kills the worker."""
     while True:
-        conn = conn_factory()
+        conn = None
         try:
+            conn = conn_factory()
             await deliver_due(conn, send=send_factory(conn), limit=limit)
         except Exception:  # noqa: BLE001 - transport/database hiccup
             log.exception("outbox worker iteration failed")
         finally:
-            conn.close()
+            if conn is not None:
+                conn.close()
         await asyncio.sleep(max(0.0, float(interval_s)))
 
 

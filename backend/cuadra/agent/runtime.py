@@ -20,6 +20,7 @@ from cuadra.agent.contracts import (
     Understanding,
 )
 from cuadra.domain import catalog, conversations
+from cuadra.domain.errors import Invalid
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,7 @@ class TurnResult:
     escalation_id: int | None = None
     sale_id: int | None = None
     order_code: str | None = None
+    sale_error: str | None = None
     tools: ToolSnapshot = field(default_factory=ToolSnapshot)
 
 
@@ -156,6 +158,7 @@ async def handle_turn(
 
     escalation_id = None
     sale = None
+    sale_error = None
     if (
         decision.move in (Move.PROPOSE_OFFER, Move.RECOMMEND_PRODUCT)
         and context.focus_product_id is not None
@@ -225,33 +228,47 @@ async def handle_turn(
             )
         else:
             offer = context.pending_offer
-            sale, deal, _created = actions.confirm_sale(
-                conn,
-                conversation,
-                product_id=int(offer["product_id"]),
-                quantity=int(
-                    understanding.quantity or offer.get("quantity") or 1
-                ),
-                slots=slots,
-                turn_key=turn.turn_key,
-            )
-            context = replace(
-                context, pending_offer=None, deal_id=int(deal["id"])
-            )
-            tools = replace(
-                tools,
-                evidence=tuple(tools.evidence) + ("sales.create_sale",),
-                data={**tools.data, "sale": sale},
-            )
-            events.append_event(
-                conn,
-                turn.conversation_id,
-                "offer_cleared",
-                {},
-                actor="bot",
-                deal_id=int(deal["id"]),
-                idempotency_key=f"{turn.turn_key}:offer-clear",
-            )
+            try:
+                sale, deal, _created = actions.confirm_sale(
+                    conn,
+                    conversation,
+                    product_id=int(offer["product_id"]),
+                    quantity=int(
+                        understanding.quantity or offer.get("quantity") or 1
+                    ),
+                    slots=slots,
+                    turn_key=turn.turn_key,
+                )
+            except Invalid as exc:
+                sale_error = actions.sale_error_code(exc)
+                decision = replace(
+                    decision,
+                    move=Move.HANDOFF,
+                    mode_after=Mode.HANDOFF,
+                    reason=f"sale failed: {sale_error}",
+                )
+                tools = replace(
+                    tools,
+                    data={**tools.data, "sale_error": sale_error},
+                )
+            else:
+                context = replace(
+                    context, pending_offer=None, deal_id=int(deal["id"])
+                )
+                tools = replace(
+                    tools,
+                    evidence=tuple(tools.evidence) + ("sales.create_sale",),
+                    data={**tools.data, "sale": sale},
+                )
+                events.append_event(
+                    conn,
+                    turn.conversation_id,
+                    "offer_cleared",
+                    {},
+                    actor="bot",
+                    deal_id=int(deal["id"]),
+                    idempotency_key=f"{turn.turn_key}:offer-clear",
+                )
 
     if decision.move == Move.RESPECT_REJECTION:
         if context.pending_offer is not None:
@@ -267,7 +284,10 @@ async def handle_turn(
             context = replace(context, pending_offer=None)
         actions.close_deal_lost(conn, context.deal_id, "customer rejected")
 
-    reply = await compose(context, understanding, decision, tools)
+    if sale_error is not None:
+        reply = actions.sale_error_reply(sale_error)
+    else:
+        reply = await compose(context, understanding, decision, tools)
     state_payload: dict[str, Any] = {"mode": decision.mode_after.value}
     if sale is not None:
         state_payload["focus_product_id"] = None
@@ -309,5 +329,6 @@ async def handle_turn(
         escalation_id=escalation_id,
         sale_id=int(sale["id"]) if sale is not None else None,
         order_code=sale["order_code"] if sale is not None else None,
+        sale_error=sale_error,
         tools=tools,
     )

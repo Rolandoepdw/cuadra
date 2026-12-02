@@ -238,6 +238,13 @@ AGENT_TOOL_TIMEOUT_S = float(
 AGENT_LLM_DEADLINE_S = float(
     os.environ.get("CUADRA_AGENT_LLM_DEADLINE_S", "60")
 )
+# v2 outbox delivery. Disable only for diagnostics; an empty outbox is inert.
+AGENT_V2_WORKER_ENABLED = (
+    os.environ.get("CUADRA_AGENT_V2_WORKER_ENABLED", "1") == "1"
+)
+AGENT_V2_WORKER_INTERVAL_S = float(
+    os.environ.get("CUADRA_AGENT_V2_WORKER_INTERVAL_S", "1.0")
+)
 
 # Whisper (speech-to-text). Empty language = auto-detect ("es" in production).
 WHISPER_MODEL = os.environ.get("CUADRA_WHISPER_MODEL", "small")

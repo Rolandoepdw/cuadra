@@ -247,3 +247,56 @@ def close_deal_lost(conn, deal_id: int | None, reason: str) -> dict | None:
     if deal["status"] not in ("OPEN", "HANDOFF"):
         return deal
     return deals.transition(conn, int(deal_id), "LOST", reason=reason)
+
+
+_SALE_ERROR_CODES = (
+    ("not enough stock", "stock"),
+    ("product does not deliver to this zone", "coverage"),
+    ("unknown zone", "zone"),
+    ("recipient name is required", "data"),
+    ("delivery address is too vague", "data"),
+    ("invalid customer phone", "data"),
+    ("product is not sellable", "unavailable"),
+    ("supplier is inactive", "unavailable"),
+    ("another sale is already open", "conflict"),
+)
+
+_SALE_ERROR_REPLIES = {
+    "stock": (
+        "No hay unidades suficientes de ese producto en este momento. "
+        "¿Quieres que ajuste la cantidad o te proponga una alternativa?"
+    ),
+    "coverage": (
+        "Ese producto no tiene entrega confirmada en esa zona. "
+        "Puedo verificarlo con el almacén o proponerte otra opción."
+    ),
+    "zone": "No pude validar la zona de entrega. ¿Me la confirmas con el nombre exacto?",
+    "data": (
+        "Necesito confirmar nombre, zona, dirección y teléfono "
+        "antes de cerrar el pedido."
+    ),
+    "unavailable": (
+        "Ese producto no está disponible para venta ahora mismo. "
+        "Te propongo una alternativa."
+    ),
+    "conflict": (
+        "Ya tienes un pedido abierto. ¿Quieres que lo revise antes de crear otro?"
+    ),
+    "failed": (
+        "No pude cerrar el pedido en este momento. Lo verifico y te confirmo."
+    ),
+}
+
+
+def sale_error_code(exc: Invalid) -> str:
+    """Map a domain validation message to a stable, user-safe code."""
+    message = str(exc).strip()
+    for prefix, code in _SALE_ERROR_CODES:
+        if message.startswith(prefix):
+            return code
+    return "failed"
+
+
+def sale_error_reply(code: str) -> str:
+    """Deterministic reply for a failed sale; never asks the model to invent."""
+    return _SALE_ERROR_REPLIES.get(code, _SALE_ERROR_REPLIES["failed"])

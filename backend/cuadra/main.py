@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from cuadra import config, db, instance
+from cuadra.agent import worker as outbox_worker
 from cuadra.ai import (
     assembler,
     handlers,
@@ -134,6 +135,16 @@ async def lifespan(app: FastAPI):
     except Exception:  # noqa: BLE001 - retrieval must never block startup
         log.exception("could not queue the initial product reindex")
     scheduler_broadcasts.start()
+    outbox_task = None
+    if config.AGENT_V2_WORKER_ENABLED:
+        outbox_task = asyncio.create_task(
+            outbox_worker.run_forever(
+                db.connect,
+                send_factory=outbox_worker.telegram_sender,
+                interval_s=config.AGENT_V2_WORKER_INTERVAL_S,
+            )
+        )
+        log.info("v2 outbox worker started")
 
     # Bring up the local llama.cpp server in the background only when the local
     # profile is active. A remote profile must not consume VRAM.
@@ -157,6 +168,9 @@ async def lifespan(app: FastAPI):
 
     if llm_task is not None and not llm_task.done():
         llm_task.cancel()
+    if outbox_task is not None:
+        outbox_task.cancel()
+        await asyncio.gather(outbox_task, return_exceptions=True)
     await telegram_user.stop()
     scheduler_broadcasts.stop()
     await queue.stop()
