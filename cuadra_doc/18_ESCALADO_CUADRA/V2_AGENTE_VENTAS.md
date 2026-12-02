@@ -772,7 +772,9 @@ Selector
 > el engine v1/v2 se elige por configuración o conversación; las ventas y
 > escalaciones v2 encolan el despacho al TCP con deduplicación. El ensayo
 > operativo completo (turno, outbox, venta, despacho y escalación) pasa con
-> adaptadores falsos. Suite: 786 tests.
+> adaptadores falsos. El smoke real a un chat propio pasó: mensajes de cliente,
+> venta despachada al TCP, escalación enviada y turno con el modelo real.
+> Suite: 786 tests.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
@@ -873,6 +875,7 @@ Selector
 | `backend/tests/golden/conversations/` | Hecho | Contrato JSONL y 8 escenarios iniciales; crecer a 20–30 antes del baseline. |
 | `backend/scripts/eval_conversations.py` | Hecho (inicial) | Valida, inspecciona y ejecuta el catálogo con `--run` contra `handle_turn`; los checks no observables se reportan como `unsupported`. |
 | `backend/cuadra/agent/eval_runner.py` | Hecho (venta) | Ejecuta escenarios, siembra zona/cobertura y verifica venta, `sale_status`, `sale_zone`, tools, rechazo y handoff. | Siembra fixtures, ejecuta turnos y evalúa solo expectativas observables: rechazo, handoff, tools de catálogo, venta creada y fallo visible. |
+| `backend/scripts/smoke_v2_selfchat.py` | Hecho | Smoke real al chat propio con base temporal: venta, outbox, despacho TCP, escalación y turno con el modelo activo. |
 | `backend/scripts/check_v2_gates.py` | Crear | Gates de regresión: duplicados, invención, rechazo, escalaciones, herramientas, p95, coste y CI. |
 | `backend/scripts/reconcile_v2_cutover.py` | Crear | Reconciliar ventas abiertas, escalaciones y despachos antes de encender v2. |
 | `backend/scripts/product_quality.py` | Crear | Reporte de completitud de catálogo: specs, imágenes, beneficios, garantía. |
