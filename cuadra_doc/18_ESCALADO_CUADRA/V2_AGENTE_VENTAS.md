@@ -770,7 +770,9 @@ Selector
 > evaluación contra `handle_turn` con 8 escenarios. Los fallos de venta
 > responden de forma determinista, el worker del outbox arranca con el core y
 > el engine v1/v2 se elige por configuración o conversación; las ventas y
-> escalaciones v2 encolan el despacho al TCP con deduplicación. Suite: 785 tests.
+> escalaciones v2 encolan el despacho al TCP con deduplicación. El ensayo
+> operativo completo (turno, outbox, venta, despacho y escalación) pasa con
+> adaptadores falsos. Suite: 786 tests.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
@@ -890,6 +892,7 @@ Selector
 | `backend/tests/test_v2_worker.py` | Hecho (inicial) | Entrega, reintento con backoff, FAILED y resolución del target Telegram. |
 | `backend/tests/test_v2_sale.py` | Hecho | Oferta persistida, captura de datos, confirmación idempotente, venta/deal WON, rechazo y fallos de stock/cobertura sin tumbar el turno. |
 | `backend/tests/test_v2_engine.py` | Hecho | Flag v1/v2, override por conversación, `process_turn` v2 sin envío v1 y followups `dispatch_sale`/`send_escalation` deduplicados. |
+| `backend/tests/test_v2_rehearsal.py` | Hecho | Ensayo operativo: tres turnos de venta, outbox, venta PENDING_DISPATCH, despacho TCP, escalación y envío al TCP. |
 | `backend/tests/test_v2_golden.py` | Crear | Catálogo y aserciones de estado/DB; baseline y regresión. |
 | `backend/tests/test_turns.py` | Modificar | Añadir casos de engine v2 sin romper v1. |
 | `backend/tests/test_catalog_mutations.py` | Modificar | `deal_id`, escalación correlacionada, cancelación. |
