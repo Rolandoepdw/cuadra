@@ -15,16 +15,27 @@ def _valid(value: str | None) -> str | None:
     return value if value in ENGINES else None
 
 
+def global_engine(conn) -> str:
+    """Persisted setting, then the process default."""
+    return (
+        _valid(settings.get(conn, ENGINE_KEY))
+        or _valid(config.AGENT_ENGINE)
+        or "v1"
+    )
+
+
 def engine_for(conn, conversation: dict) -> str:
     """Conversation override, then persisted setting, then process default."""
     context = conversations.get_context(conn, int(conversation["id"]))
     override = _valid(context.get(CONTEXT_KEY))
     if override is not None:
         return override
-    persisted = _valid(settings.get(conn, ENGINE_KEY))
-    if persisted is not None:
-        return persisted
-    return _valid(config.AGENT_ENGINE) or "v1"
+    return global_engine(conn)
+
+
+def conversation_override(conn, conversation: dict) -> str | None:
+    context = conversations.get_context(conn, int(conversation["id"]))
+    return _valid(context.get(CONTEXT_KEY))
 
 
 def set_engine(conn, engine: str) -> str:

@@ -155,6 +155,18 @@ class FollowupSettingsIn(BaseModel):
     mode: Literal["off", "shadow", "on"]
 
 
+class EngineSettingsIn(BaseModel):
+    """Conversation engine switch; v1 is the rollback default."""
+
+    engine: Literal["v1", "v2"]
+
+
+class ConversationEngineIn(BaseModel):
+    """Per-conversation engine; null clears the override."""
+
+    engine: Literal["v1", "v2"] | None = None
+
+
 class BroadcastIn(BaseModel):
     channel: Literal["telegram", "whatsapp"] = "telegram"
     template: str = Field(min_length=1, max_length=4096)

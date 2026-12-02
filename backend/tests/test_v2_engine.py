@@ -12,6 +12,8 @@ from cuadra.agent import flags, inbound
 from cuadra.agent.contracts import Understanding
 from cuadra.agent.runtime import ToolSnapshot, TurnResult
 from cuadra.ai import handlers
+from cuadra.api import routes_conversations, routes_settings
+from cuadra.api.models import ConversationEngineIn, EngineSettingsIn
 from cuadra.domain import conversations, turns
 
 
@@ -53,6 +55,35 @@ class V2EngineFlagTests(unittest.TestCase):
             flags.set_engine(self.conn, "v3")
         with self.assertRaises(ValueError):
             flags.set_conversation_engine(self.conn, self.conversation["id"], "v3")
+
+    def test_engine_api_switches_global_and_conversation(self):
+        self.assertEqual(routes_settings.get_engine_settings()["engine"], "v1")
+        self.assertEqual(
+            routes_settings.set_engine_settings(
+                EngineSettingsIn(engine="v2")
+            )["engine"],
+            "v2",
+        )
+        global_state = routes_conversations.get_conversation_engine(
+            int(self.conversation["id"])
+        )
+        self.assertEqual(global_state["engine"], "v2")
+        self.assertIsNone(global_state["override"])
+
+        override = routes_conversations.set_conversation_engine(
+            int(self.conversation["id"]),
+            ConversationEngineIn(engine="v1"),
+        )
+        self.assertEqual(override["engine"], "v1")
+        self.assertEqual(override["override"], "v1")
+        self.assertEqual(override["global_engine"], "v2")
+
+        cleared = routes_conversations.set_conversation_engine(
+            int(self.conversation["id"]),
+            ConversationEngineIn(engine=None),
+        )
+        self.assertEqual(cleared["engine"], "v2")
+        self.assertIsNone(cleared["override"])
 
 
 class V2EngineBridgeTests(unittest.TestCase):

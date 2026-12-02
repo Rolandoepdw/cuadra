@@ -17,6 +17,7 @@ import type {
   CategoryIn,
   CategoryPatch,
   ConversationDetail,
+  ConversationEngine,
   ConversationListItem,
   ConversationMessagesPage,
   ConversationsPage,
@@ -32,6 +33,8 @@ import type {
   CustomerSettings,
   CustomersSummary,
   DeliverySettings,
+  Engine,
+  EngineSettings,
   FinanceSummary,
   FollowupPage,
   FollowupSettings,
@@ -351,6 +354,15 @@ export const setDeliverySettings = (body: DeliverySettings) =>
     body: JSON.stringify(body),
   });
 
+export const getEngineSettings = () =>
+  request<EngineSettings>("/api/settings/engine");
+
+export const setEngineSettings = (engine: Engine) =>
+  request<EngineSettings>("/api/settings/engine", {
+    method: "PUT",
+    body: JSON.stringify({ engine }),
+  });
+
 export const getSalesSettings = () =>
   request<SalesSettings>("/api/settings/sales");
 
@@ -518,6 +530,15 @@ export const listConversations = (
 
 export const getConversation = (id: number) =>
   request<ConversationDetail>(`/api/conversations/${id}`);
+
+export const getConversationEngine = (id: number) =>
+  request<ConversationEngine>(`/api/conversations/${id}/engine`);
+
+export const setConversationEngine = (id: number, engine: Engine | null) =>
+  request<ConversationEngine>(`/api/conversations/${id}/engine`, {
+    method: "PUT",
+    body: JSON.stringify({ engine }),
+  });
 
 export const listConversationMessages = (
   id: number,

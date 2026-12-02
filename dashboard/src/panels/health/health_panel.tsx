@@ -1,16 +1,19 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Cpu, Check, Info } from "lucide-react";
 import {
+  getEngineSettings,
   getHealth,
   getLlmModels,
   getLlmProviders,
   getLlmStatus,
+  setEngineSettings,
 } from "@/lib/api";
 import { formatBytes, formatDateTime, formatUptime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { PacingState } from "@/types/api";
+import { Select } from "@/components/ui/select";
+import type { Engine, PacingState } from "@/types/api";
 import { ModelCatalogCard } from "./model_catalog_card";
 
 export function HealthPanel() {
@@ -29,6 +32,17 @@ export function HealthPanel() {
     queryKey: ["llm-providers"],
     queryFn: getLlmProviders,
     refetchInterval: 15_000,
+  });
+  const { data: engineSettings } = useQuery({
+    queryKey: ["engine-settings"],
+    queryFn: getEngineSettings,
+  });
+  const engineMutation = useMutation({
+    mutationFn: setEngineSettings,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["engine-settings"] });
+      qc.invalidateQueries({ queryKey: ["conversations"] });
+    },
   });
 
   if (error) return <p className="text-destructive">Error: {(error as Error).message}</p>;
@@ -141,6 +155,48 @@ export function HealthPanel() {
 
         <PacingCard pacing={data.pacing} />
       </div>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium text-muted-foreground">
+            Engine de conversación
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Badge variant={engineSettings?.engine === "v2" ? "success" : "secondary"}>
+                {engineSettings?.engine === "v2" ? "v2" : "v1"}
+              </Badge>
+              <span className="text-sm text-muted-foreground">
+                {engineSettings?.source === "setting"
+                  ? "configurado en la base"
+                  : "valor del proceso"}
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Una conversación puede sobrescribirlo desde su detalle. Cambiar aquí afecta
+              las conversaciones sin override.
+            </p>
+          </div>
+          <Select
+            value={engineSettings?.engine ?? "v1"}
+            disabled={engineMutation.isPending || !engineSettings}
+            onChange={(event) =>
+              engineMutation.mutate(event.target.value as Engine)
+            }
+            aria-label="Engine de conversación"
+          >
+            <option value="v1">v1 — estable</option>
+            <option value="v2">v2 — nuevo runtime</option>
+          </Select>
+          {engineMutation.isError && (
+            <p className="w-full text-sm text-destructive">
+              No se pudo cambiar: {(engineMutation.error as Error).message}
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       <ModelCatalogCard health={data} llm={llm} providers={providers} />
 

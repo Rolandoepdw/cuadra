@@ -13,7 +13,9 @@ import {
 import {
   closeConversation,
   getConversation,
+  getConversationEngine,
   listConversationMessages,
+  setConversationEngine,
 } from "@/lib/api";
 import {
   formatDateTime,
@@ -26,10 +28,12 @@ import type {
   ConversationCustomerDetail,
   ConversationMessage,
   ConversationTurn,
+  Engine,
 } from "@/types/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/confirm_dialog";
 import { MessageBubble } from "./message_bubble";
 import {
@@ -211,6 +215,20 @@ export function ConversationDetail({
     queryKey: ["conversation", conversationId],
     queryFn: () => getConversation(conversationId),
   });
+  const { data: engine } = useQuery({
+    queryKey: ["conversation-engine", conversationId],
+    queryFn: () => getConversationEngine(conversationId),
+  });
+  const engineMutation = useMutation({
+    mutationFn: (value: Engine | null) =>
+      setConversationEngine(conversationId, value),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["conversation-engine", conversationId],
+      });
+      queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    },
+  });
 
   useEffect(() => {
     setOlder([]);
@@ -365,6 +383,45 @@ export function ConversationDetail({
 
         <div className="min-w-0 space-y-4">
           <CustomerCard customer={customer} />
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Engine</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Efectivo</span>
+                <Badge variant={engine?.engine === "v2" ? "success" : "secondary"}>
+                  {engine?.engine ?? "—"}
+                </Badge>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Global</span>
+                <span>{engine?.global_engine ?? "—"}</span>
+              </div>
+              <Select
+                value={engine?.override ?? ""}
+                disabled={engineMutation.isPending || !engine}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  engineMutation.mutate(value ? (value as Engine) : null);
+                }}
+                aria-label="Engine de esta conversación"
+              >
+                <option value="">
+                  Heredar del global ({engine?.global_engine ?? "v1"})
+                </option>
+                <option value="v1">v1 — estable</option>
+                <option value="v2">v2 — nuevo runtime</option>
+              </Select>
+              {engineMutation.isError && (
+                <p className="text-sm text-destructive">
+                  No se pudo cambiar: {(engineMutation.error as Error).message}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
           <ContextCard context={data.context} />
 
           <Card>

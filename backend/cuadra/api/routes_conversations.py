@@ -8,8 +8,10 @@ all outbound traffic inside the paced queue (plan §7).
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from cuadra import db
+from cuadra.agent import flags as agent_flags
 from cuadra.api.auth import require_pin
-from cuadra.domain import conversation_panel
+from cuadra.api.models import ConversationEngineIn
+from cuadra.domain import conversation_panel, conversations, events
 from cuadra.domain.errors import NotFound
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_pin)])
@@ -92,6 +94,53 @@ def list_conversation_messages(
         limit=limit,
         before_id=before_id,
     )
+
+
+@router.get("/conversations/{conversation_id}/engine")
+def get_conversation_engine(conversation_id: int) -> dict:
+    conn = db.connect()
+    try:
+        conversation = conversations.get_conversation(conn, conversation_id)
+        return {
+            "engine": agent_flags.engine_for(conn, conversation),
+            "global_engine": agent_flags.global_engine(conn),
+            "override": agent_flags.conversation_override(conn, conversation),
+        }
+    except NotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    finally:
+        conn.close()
+
+
+@router.put("/conversations/{conversation_id}/engine")
+def set_conversation_engine(
+    conversation_id: int, payload: ConversationEngineIn
+) -> dict:
+    conn = db.connect()
+    try:
+        value = agent_flags.set_conversation_engine(
+            conn, conversation_id, payload.engine
+        )
+        conversation = conversations.get_conversation(conn, conversation_id)
+        events.log(
+            conn,
+            "dashboard",
+            "conversation_engine_saved",
+            entity="conversations",
+            entity_id=conversation_id,
+            details={"engine": payload.engine, "effective": value},
+        )
+        return {
+            "engine": value,
+            "global_engine": agent_flags.global_engine(conn),
+            "override": agent_flags.conversation_override(conn, conversation),
+        }
+    except NotFound as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    finally:
+        conn.close()
 
 
 @router.post("/conversations/{conversation_id}/close")

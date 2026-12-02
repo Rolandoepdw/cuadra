@@ -327,6 +327,20 @@ export interface DeliverySettings {
   transport_policy: TransportPolicy;
 }
 
+export type Engine = "v1" | "v2";
+
+export interface EngineSettings {
+  engine: Engine;
+  process_default: Engine;
+  source: "setting" | "process";
+}
+
+export interface ConversationEngine {
+  engine: Engine;
+  global_engine: Engine;
+  override: Engine | null;
+}
+
 export interface BroadcastReevaluate {
   checked: number;
   queued: number;

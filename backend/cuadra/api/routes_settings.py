@@ -2,11 +2,13 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from cuadra import db
+from cuadra import config, db
+from cuadra.agent import flags as agent_flags
 from cuadra.api.auth import require_pin
 from cuadra.api.models import (
     BroadcastStrategyIn,
     DeliverySettingsIn,
+    EngineSettingsIn,
     FollowupSettingsIn,
     SalesSettingsIn,
 )
@@ -115,6 +117,43 @@ def set_sales_settings(payload: SalesSettingsIn) -> dict:
             details={"mode": value},
         )
         return {"mode": value}
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    finally:
+        conn.close()
+
+
+@router.get("/engine")
+def get_engine_settings() -> dict:
+    conn = db.connect()
+    try:
+        persisted = settings.get(conn, agent_flags.ENGINE_KEY)
+        return {
+            "engine": agent_flags.global_engine(conn),
+            "process_default": config.AGENT_ENGINE or "v1",
+            "source": "setting" if persisted else "process",
+        }
+    finally:
+        conn.close()
+
+
+@router.put("/engine")
+def set_engine_settings(payload: EngineSettingsIn) -> dict:
+    conn = db.connect()
+    try:
+        value = agent_flags.set_engine(conn, payload.engine)
+        events.log(
+            conn,
+            "dashboard",
+            "engine_settings_saved",
+            entity="settings",
+            details={"engine": value},
+        )
+        return {
+            "engine": value,
+            "process_default": config.AGENT_ENGINE or "v1",
+            "source": "setting",
+        }
     except ValueError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     finally:

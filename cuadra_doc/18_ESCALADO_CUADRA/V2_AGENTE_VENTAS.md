@@ -774,14 +774,16 @@ Selector
 > operativo completo (turno, outbox, venta, despacho y escalación) pasa con
 > adaptadores falsos. El smoke real a un chat propio pasó: mensajes de cliente,
 > venta despachada al TCP, escalación enviada y turno con el modelo real.
-> Suite: 786 tests.
+> Suite: 789 tests. El mundo v2 tiene seed realista con 25 productos, 8 zonas
+> y el TCP `@rolandopl`; el engine v1/v2 se cambia desde el dashboard global y
+> por conversación.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
 | `backend/cuadra/agent/__init__.py` | Crear | Paquete v2 con frontera explícita. |
 | `backend/cuadra/agent/README.md` | Crear | Contrato EGM: Interface, Invariants, Side Effects. |
 | `backend/cuadra/agent/contracts.py` | Hecho | Contratos tipados: `Mode`, `Move`, `Intent`, `Understanding`, `TurnContext`, `Decision`. |
-| `backend/cuadra/agent/flags.py` | Hecho (inicial) | Selector `v1`/`v2` por configuración, setting persistido u override por conversación; falta cohorte porcentual. |
+| `backend/cuadra/agent/flags.py` | Hecho (dashboard) | Selector `v1`/`v2` por configuración, setting persistido u override por conversación; falta cohorte porcentual. |
 | `backend/cuadra/agent/observability.py` | Crear | `trace_id`, `turn_decision`, hash de prompt/política, versión de engine. |
 | `backend/cuadra/agent/alerts.py` | Crear | Catálogo de alertas, severidad, dedupe, silencio, envío a Telegram/WhatsApp, runbook. |
 
@@ -858,6 +860,8 @@ Selector
 
 | Archivo | Acción | Razón |
 |---|---|---|
+| `dashboard/src/panels/health/health_panel.tsx` | Hecho (engine) | Toggle global v1/v2 con origen del valor y rollback inmediato. |
+| `dashboard/src/panels/conversations/conversation_detail.tsx` | Hecho (engine) | Override por conversación o herencia del engine global. |
 | `dashboard/src/panels/operations/operations_panel.tsx` | Crear | Vista “Operación”: vivo, roto, cliente esperando, coste, cambio reciente. |
 | `dashboard/src/panels/operations/alerts_panel.tsx` | Crear | Inbox de alertas: new/ack/resolved, severidad, runbook. |
 | `dashboard/src/panels/operations/providers_panel.tsx` | Crear | Lista reordenable, pin, alta/edición, cuota, cooldown, probar conexión y último error. |
@@ -875,6 +879,9 @@ Selector
 | `backend/tests/golden/conversations/` | Hecho | Contrato JSONL y 8 escenarios iniciales; crecer a 20–30 antes del baseline. |
 | `backend/scripts/eval_conversations.py` | Hecho (inicial) | Valida, inspecciona y ejecuta el catálogo con `--run` contra `handle_turn`; los checks no observables se reportan como `unsupported`. |
 | `backend/cuadra/agent/eval_runner.py` | Hecho (venta) | Ejecuta escenarios, siembra zona/cobertura y verifica venta, `sale_status`, `sale_zone`, tools, rechazo y handoff. | Siembra fixtures, ejecuta turnos y evalúa solo expectativas observables: rechazo, handoff, tools de catálogo, venta creada y fallo visible. |
+| `backend/scripts/seed_v2.py` | Hecho | Seed v2 idempotente y reseteable; conserva modelos/settings y crea backup antes de limpiar. |
+| `backend/seeds/v2_catalog.json` | Hecho | TCP `@rolandopl`, 8 municipios, 5 categorías y 25 productos detallados con casos de stock/zona/estado. |
+| `backend/seeds/seed_v2.secrets.example.json` | Hecho | Ejemplo de secretos; el archivo real vive en `backend/data/` ignorado por git. |
 | `backend/scripts/smoke_v2_selfchat.py` | Hecho | Smoke real al chat propio con base temporal: venta, outbox, despacho TCP, escalación y turno con el modelo activo. |
 | `backend/scripts/check_v2_gates.py` | Crear | Gates de regresión: duplicados, invención, rechazo, escalaciones, herramientas, p95, coste y CI. |
 | `backend/scripts/reconcile_v2_cutover.py` | Crear | Reconciliar ventas abiertas, escalaciones y despachos antes de encender v2. |
@@ -894,7 +901,8 @@ Selector
 | `backend/tests/test_v2_actions.py` | Hecho (handoff) | Escalación creada, deal enlazado, dedupe de turno/pregunta y pregunta sin producto. |
 | `backend/tests/test_v2_worker.py` | Hecho (inicial) | Entrega, reintento con backoff, FAILED y resolución del target Telegram. |
 | `backend/tests/test_v2_sale.py` | Hecho | Oferta persistida, captura de datos, confirmación idempotente, venta/deal WON, rechazo y fallos de stock/cobertura sin tumbar el turno. |
-| `backend/tests/test_v2_engine.py` | Hecho | Flag v1/v2, override por conversación, `process_turn` v2 sin envío v1 y followups `dispatch_sale`/`send_escalation` deduplicados. |
+| `backend/tests/test_v2_engine.py` | Hecho | Flag v1/v2, override por conversación, API de engine, `process_turn` v2 sin envío v1 y followups deduplicados. |
+| `backend/tests/test_seed_v2.py` | Hecho | Catálogo realista idempotente y reset que conserva modelos/settings. |
 | `backend/tests/test_v2_rehearsal.py` | Hecho | Ensayo operativo: tres turnos de venta, outbox, venta PENDING_DISPATCH, despacho TCP, escalación y envío al TCP. |
 | `backend/tests/test_v2_golden.py` | Crear | Catálogo y aserciones de estado/DB; baseline y regresión. |
 | `backend/tests/test_turns.py` | Modificar | Añadir casos de engine v2 sin romper v1. |
