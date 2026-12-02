@@ -7,6 +7,8 @@ import random
 from datetime import datetime, timedelta, timezone
 
 from cuadra import channels, config, db
+from cuadra.agent import flags as agent_flags
+from cuadra.agent import inbound as agent_inbound
 from cuadra.channels import rate_limit
 from cuadra.channels.telegram_user import _USERBOT_SENDER
 from cuadra.channels import telegram_user
@@ -309,6 +311,9 @@ async def process_turn(payload: dict) -> None:
             return
 
         conversation = conversations.get_conversation(conn, turn["conversation_id"])
+        if agent_flags.engine_for(conn, conversation) == "v2":
+            await agent_inbound.handle_turn(conn, conversation, turn)
+            return
         result = await pipeline.handle_turn(conn, conversation, turn)
 
         # --- latency breakdown ---

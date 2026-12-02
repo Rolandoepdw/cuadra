@@ -238,6 +238,12 @@ AGENT_TOOL_TIMEOUT_S = float(
 AGENT_LLM_DEADLINE_S = float(
     os.environ.get("CUADRA_AGENT_LLM_DEADLINE_S", "60")
 )
+# Conversation engine. v1 is the rollback default; switch globally with
+# CUADRA_AGENT_ENGINE=v2 or per conversation through the settings/context key.
+AGENT_ENGINE = os.environ.get("CUADRA_AGENT_ENGINE", "v1").strip().lower()
+if AGENT_ENGINE not in ("v1", "v2"):
+    AGENT_ENGINE = "v1"
+
 # v2 outbox delivery. Disable only for diagnostics; an empty outbox is inert.
 AGENT_V2_WORKER_ENABLED = (
     os.environ.get("CUADRA_AGENT_V2_WORKER_ENABLED", "1") == "1"

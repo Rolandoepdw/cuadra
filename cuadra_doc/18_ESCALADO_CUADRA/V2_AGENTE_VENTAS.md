@@ -768,15 +768,15 @@ Selector
 > ordenado con pin/deadline/intentos, guardrails de composición, escalación de
 > handoff enlazada a deal, oferta/datos/venta v2, worker de outbox y runner de
 > evaluación contra `handle_turn` con 8 escenarios. Los fallos de venta
-> responden de forma determinista y el worker del outbox arranca con el core.
-> Suite: 779 tests.
+> responden de forma determinista, el worker del outbox arranca con el core y
+> el engine v1/v2 se elige por configuración o conversación. Suite: 784 tests.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
 | `backend/cuadra/agent/__init__.py` | Crear | Paquete v2 con frontera explícita. |
 | `backend/cuadra/agent/README.md` | Crear | Contrato EGM: Interface, Invariants, Side Effects. |
 | `backend/cuadra/agent/contracts.py` | Hecho | Contratos tipados: `Mode`, `Move`, `Intent`, `Understanding`, `TurnContext`, `Decision`. |
-| `backend/cuadra/agent/flags.py` | Crear | Flags en BD, cohorte sticky, override por conversación/deal, kill switch. |
+| `backend/cuadra/agent/flags.py` | Hecho (inicial) | Selector `v1`/`v2` por configuración, setting persistido u override por conversación; falta cohorte porcentual. |
 | `backend/cuadra/agent/observability.py` | Crear | `trace_id`, `turn_decision`, hash de prompt/política, versión de engine. |
 | `backend/cuadra/agent/alerts.py` | Crear | Catálogo de alertas, severidad, dedupe, silencio, envío a Telegram/WhatsApp, runbook. |
 
@@ -807,10 +807,11 @@ Selector
 | `backend/cuadra/agent/playbook.py` | Crear | Etapas comerciales, objetivos, objeciones y límites de descuento. |
 | `backend/cuadra/agent/prompts.py` | Crear | Prompts v2 para entender, proponer movimiento y redactar; no mezclar con prompts v1. |
 | `backend/cuadra/agent/composer.py` | Pendiente | Extraer a un módulo propio la composición/guardrails que hoy vive en `adapters.py`, cuando el gateway tenga prompts v2. |
+| `backend/cuadra/agent/inbound.py` | Hecho | Puente del ciclo de turno v1 al runtime v2; guarda el mensaje saliente y marca el turno DONE. |
 | `backend/cuadra/agent/runtime.py` | Hecho (mínimo) | Orquesta ledger, fold, policy, tools inyectadas, composición y outbox. |
 | `backend/cuadra/agent/adapters.py` | Hecho (transitorio) | Puente al NLU, tools de catálogo y composición v1; usa el gateway v2 y valida la respuesta con guardrails antes de encolarla. |
 | `backend/cuadra/ai/orchestrator.py` | Modificar | Selección de engine v1/v2; no duplicar lógica; v1 queda como legacy. |
-| `backend/cuadra/ai/handlers.py` | Modificar | `process_turn` v2, `send_message` por outbox, `tcp_process` v2, `dispatch_sale` con deal. |
+| `backend/cuadra/ai/handlers.py` | Hecho (v2 switch) | `process_turn` v2, `send_message` por outbox, `tcp_process` v2, `dispatch_sale` con deal. |
 | `backend/cuadra/ai/guardrails.py` | Modificar | Rule IDs, etapa, intento, contrato; validación de `TurnUnderstanding` y `MoveProposal`. |
 | `backend/cuadra/ai/tcp_triage.py` | Modificar | Correlación con deal, escalación y canal; no reenviar preguntas; dedupe. |
 
@@ -887,6 +888,7 @@ Selector
 | `backend/tests/test_v2_actions.py` | Hecho (handoff) | Escalación creada, deal enlazado, dedupe de turno/pregunta y pregunta sin producto. |
 | `backend/tests/test_v2_worker.py` | Hecho (inicial) | Entrega, reintento con backoff, FAILED y resolución del target Telegram. |
 | `backend/tests/test_v2_sale.py` | Hecho | Oferta persistida, captura de datos, confirmación idempotente, venta/deal WON, rechazo y fallos de stock/cobertura sin tumbar el turno. |
+| `backend/tests/test_v2_engine.py` | Hecho | Flag v1/v2, override por conversación y `process_turn` usando v2 sin encolar el envío v1. |
 | `backend/tests/test_v2_golden.py` | Crear | Catálogo y aserciones de estado/DB; baseline y regresión. |
 | `backend/tests/test_turns.py` | Modificar | Añadir casos de engine v2 sin romper v1. |
 | `backend/tests/test_catalog_mutations.py` | Modificar | `deal_id`, escalación correlacionada, cancelación. |
