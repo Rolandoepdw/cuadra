@@ -22,6 +22,8 @@ _EVIDENCE_ALIASES = {
     "catalog.search": {"catalog.search"},
     "catalog.get": {"catalog.get", "catalog.price"},
     "catalog.check_stock": {"catalog.stock"},
+    "sales.create_sale": {"sales.create_sale"},
+    "escalations.create": {"escalations.create"},
 }
 _SUPPORTED_TOOLS = frozenset(_EVIDENCE_ALIASES)
 
@@ -71,6 +73,22 @@ def seed_scenario(conn, scenario: Scenario):
         supplier_id = int(cur.lastrowid)
     else:
         supplier_id = int(supplier["id"])
+
+    zone_name = str(setup.get("zone") or "").strip()
+    if zone_name:
+        conn.execute(
+            "INSERT OR IGNORE INTO zones (name, active) VALUES (?, 1)",
+            (zone_name,),
+        )
+        zone = conn.execute(
+            "SELECT id FROM zones WHERE name = ?", (zone_name,)
+        ).fetchone()
+        if zone is not None:
+            conn.execute(
+                "INSERT OR IGNORE INTO supplier_delivery_zones "
+                "(supplier_id, zone_id) VALUES (?, ?)",
+                (supplier_id, int(zone["id"])),
+            )
     cur = conn.execute(
         """INSERT INTO products
            (supplier_id, name, description, price, currency, commission,
@@ -113,6 +131,14 @@ def check_expectations(conn, scenario: Scenario, run: ScenarioRun) -> tuple[Chec
     checks: list[Check] = []
     last = run.turns[-1] if run.turns else None
     failed = run.error is not None or any(turn.error for turn in run.turns)
+    conversation_id = run.state.get("conversation_id")
+    sale = None
+    if conversation_id is not None:
+        sale = conn.execute(
+            "SELECT * FROM sales WHERE conversation_id = ? "
+            "ORDER BY id DESC LIMIT 1",
+            (conversation_id,),
+        ).fetchone()
 
     for name, expected in scenario.expect.items():
         if name == "handoff_required":
@@ -123,12 +149,11 @@ def check_expectations(conn, scenario: Scenario, run: ScenarioRun) -> tuple[Chec
         elif name == "respects_rejection":
             actual = bool(last and last.move == "RESPECT_REJECTION")
         elif name == "sale_created":
-            actual = bool(
-                conn.execute(
-                    "SELECT 1 FROM sales WHERE conversation_id = ? LIMIT 1",
-                    (run.state.get("conversation_id"),),
-                ).fetchone()
-            )
+            actual = sale is not None
+        elif name == "sale_status":
+            actual = sale["status"] if sale is not None else None
+        elif name == "sale_zone":
+            actual = sale["delivery_zone"] if sale is not None else None
         elif name == "turn_status":
             actual = "FAILED" if failed else "OK"
         elif name == "visible_error":

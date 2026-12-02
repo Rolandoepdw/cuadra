@@ -108,10 +108,21 @@ class V2EvalRunnerTests(unittest.TestCase):
         self.assertEqual(check.status, "pass")
         self.assertIn("catalog.get", check.actual)
 
-    def test_unknown_tool_is_not_reported_as_a_pass(self):
+    def test_sale_tool_is_supported_when_the_runtime_reports_it(self):
         run = eval_runner.run_scenario(
             self.conn,
             scenario(expect={"tools": ["sales.create_sale"]}),
+            adapters_factory=self._fake(
+                tools=ToolSnapshot(evidence=("sales.create_sale",))
+            ),
+        )
+        check = next(check for check in run.checks if check.name == "tools")
+        self.assertEqual(check.status, "pass")
+
+    def test_unknown_tool_is_not_reported_as_a_pass(self):
+        run = eval_runner.run_scenario(
+            self.conn,
+            scenario(expect={"tools": ["voice.call"]}),
             adapters_factory=self._fake(),
         )
         check = next(check for check in run.checks if check.name == "tools")

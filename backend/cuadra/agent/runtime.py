@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Awaitable, Callable, Mapping
 
+from cuadra.ai import memory
 from cuadra.agent import actions, events, outbox, policy, state
 from cuadra.agent.contracts import (
     Decision,
@@ -18,7 +19,7 @@ from cuadra.agent.contracts import (
     TurnContext,
     Understanding,
 )
-from cuadra.domain import conversations
+from cuadra.domain import catalog, conversations
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,8 @@ class TurnResult:
     outbox_id: int
     duplicate: bool = False
     escalation_id: int | None = None
+    sale_id: int | None = None
+    order_code: str | None = None
     tools: ToolSnapshot = field(default_factory=ToolSnapshot)
 
 
@@ -75,6 +78,7 @@ def _projected_context(conn, conversation_id: int) -> TurnContext:
         focus_product_id=projected.get("focus_product_id"),
         facts=projected.get("facts") or {},
         pending_offer=projected.get("pending_offer"),
+        deal_id=projected.get("deal_id"),
         deal_status=projected.get("deal_status"),
     )
 
@@ -116,14 +120,68 @@ async def handle_turn(
     understanding = await understand(context, turn.text)
     tools = await run_tools(context, understanding)
     focus_product_id = tools.data.get("focus_product_id")
+    product = None
     if focus_product_id is not None:
         context = replace(context, focus_product_id=int(focus_product_id))
+        try:
+            product = catalog.get_product(conn, int(focus_product_id))
+        except catalog.NotFound:
+            product = None
     if tools.evidence:
         understanding = replace(understanding, evidence=tuple(tools.evidence))
         context = replace(context, catalog_ready=True)
+
+    # Deterministic facts keep the sale data even when the model is unavailable.
+    memory.capture_facts(conn, conversation, turn.text, product=product)
+    facts = memory.facts_map(conn, turn.conversation_id)
+    if facts != dict(context.facts):
+        events.append_event(
+            conn,
+            turn.conversation_id,
+            "facts_updated",
+            {"facts": facts},
+            actor="system",
+            idempotency_key=f"{turn.turn_key}:facts",
+        )
+        context = replace(context, facts=facts)
+
+    if context.pending_offer is not None:
+        slots = actions.sale_slots(conn, conversation, facts)
+        understanding = replace(
+            understanding,
+            missing_fields=tuple(actions.missing_sale_fields(slots)),
+        )
+
     decision = policy.decide(context, understanding)
 
     escalation_id = None
+    sale = None
+    if (
+        decision.move in (Move.PROPOSE_OFFER, Move.RECOMMEND_PRODUCT)
+        and context.focus_product_id is not None
+    ):
+        if product is None:
+            try:
+                product = catalog.get_product(conn, int(context.focus_product_id))
+            except catalog.NotFound:
+                product = None
+        if product is not None:
+            quantity = int(
+                understanding.quantity
+                or (context.pending_offer or {}).get("quantity")
+                or 1
+            )
+            offer, deal = actions.open_offer(
+                conn,
+                conversation,
+                product,
+                quantity=quantity,
+                turn_key=turn.turn_key,
+            )
+            context = replace(
+                context, pending_offer=offer, deal_id=int(deal["id"])
+            )
+
     if (
         decision.move == Move.HANDOFF
         and understanding.is_question
@@ -139,10 +197,81 @@ async def handle_turn(
         )
         if escalation is not None:
             escalation_id = int(escalation["id"])
+            tools = replace(
+                tools,
+                evidence=tuple(tools.evidence) + ("escalations.create",),
+                data={
+                    **tools.data,
+                    "escalation": {
+                        "id": escalation["id"],
+                        "product_id": escalation["product_id"],
+                        "status": escalation["status"],
+                    },
+                },
+            )
+
+    if decision.move == Move.CONFIRM_SALE and context.pending_offer is not None:
+        slots = actions.sale_slots(conn, conversation, facts)
+        missing = actions.missing_sale_fields(slots)
+        if missing:
+            understanding = replace(
+                understanding, missing_fields=tuple(missing)
+            )
+            decision = replace(
+                decision,
+                move=Move.ASK_DATA,
+                mode_after=Mode.CLOSING,
+                reason="missing sale data",
+            )
+        else:
+            offer = context.pending_offer
+            sale, deal, _created = actions.confirm_sale(
+                conn,
+                conversation,
+                product_id=int(offer["product_id"]),
+                quantity=int(
+                    understanding.quantity or offer.get("quantity") or 1
+                ),
+                slots=slots,
+                turn_key=turn.turn_key,
+            )
+            context = replace(
+                context, pending_offer=None, deal_id=int(deal["id"])
+            )
+            tools = replace(
+                tools,
+                evidence=tuple(tools.evidence) + ("sales.create_sale",),
+                data={**tools.data, "sale": sale},
+            )
+            events.append_event(
+                conn,
+                turn.conversation_id,
+                "offer_cleared",
+                {},
+                actor="bot",
+                deal_id=int(deal["id"]),
+                idempotency_key=f"{turn.turn_key}:offer-clear",
+            )
+
+    if decision.move == Move.RESPECT_REJECTION:
+        if context.pending_offer is not None:
+            events.append_event(
+                conn,
+                turn.conversation_id,
+                "offer_cleared",
+                {},
+                actor="bot",
+                deal_id=context.deal_id,
+                idempotency_key=f"{turn.turn_key}:offer-clear",
+            )
+            context = replace(context, pending_offer=None)
+        actions.close_deal_lost(conn, context.deal_id, "customer rejected")
 
     reply = await compose(context, understanding, decision, tools)
     state_payload: dict[str, Any] = {"mode": decision.mode_after.value}
-    if context.focus_product_id is not None:
+    if sale is not None:
+        state_payload["focus_product_id"] = None
+    elif context.focus_product_id is not None:
         state_payload["focus_product_id"] = context.focus_product_id
     events.append_event(
         conn,
@@ -178,5 +307,7 @@ async def handle_turn(
         state=projected,
         outbox_id=int(message["id"]),
         escalation_id=escalation_id,
+        sale_id=int(sale["id"]) if sale is not None else None,
+        order_code=sale["order_code"] if sale is not None else None,
         tools=tools,
     )

@@ -86,6 +86,12 @@ class BehaviorTests(unittest.TestCase):
         )
         self.assertEqual(confirm.move, Move.CONFIRM_SALE)
 
+        affirmative = behavior.select_move(
+            TurnContext(pending_offer=pending),
+            understanding(intent=Intent.OTHER, confirms=True),
+        )
+        self.assertEqual(affirmative.move, Move.CONFIRM_SALE)
+
     def test_product_advances_to_offer_and_small_talk_falls_through(self):
         product = behavior.select_move(
             TurnContext(focus_product_id=1, catalog_ready=True),

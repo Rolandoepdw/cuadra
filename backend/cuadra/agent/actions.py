@@ -7,8 +7,10 @@ escalations remain the financial/operational authorities.
 
 from __future__ import annotations
 
+from cuadra.ai import memory
 from cuadra.agent import events
-from cuadra.domain import catalog, deals, escalations
+from cuadra.domain import catalog, conversations, deals, escalations, sales
+from cuadra.domain.errors import Invalid
 
 
 def ensure_deal(
@@ -98,3 +100,150 @@ def escalate_question(
         idempotency_key=f"{turn_key}:handoff",
     )
     return escalation
+
+
+def sale_slots(conn, conversation: dict, facts: dict | None = None) -> dict:
+    """Resolve the four fields a sale needs, using pinned facts then profile."""
+    values = facts if facts is not None else memory.facts_map(
+        conn, int(conversation["id"])
+    )
+    customer = conversations.get_customer(conn, int(conversation["customer_id"]))
+    return {
+        "recipient_name": values.get(memory.FACT_CUSTOMER_NAME)
+        or (customer.get("name") or "").strip()
+        or None,
+        "delivery_zone": values.get(memory.FACT_ZONE),
+        "delivery_address": values.get(memory.FACT_ADDRESS),
+        "customer_phone": values.get(memory.FACT_PHONE),
+    }
+
+
+def missing_sale_fields(slots: dict) -> list[str]:
+    """Canonical field names, in the order the bot should ask for them."""
+    return [
+        key
+        for key in ("recipient_name", "delivery_zone", "delivery_address", "customer_phone")
+        if not slots.get(key)
+    ]
+
+
+def open_offer(
+    conn,
+    conversation: dict,
+    product: dict,
+    *,
+    quantity: int,
+    turn_key: str,
+) -> tuple[dict, dict]:
+    """Persist the offer and its active deal; both steps are idempotent."""
+    amount = max(1, int(quantity or 1))
+    deal, _created = ensure_deal(
+        conn,
+        customer_id=int(conversation["customer_id"]),
+        product_id=int(product["id"]),
+        quantity=amount,
+        channel_focus=conversation.get("channel"),
+    )
+    offer = {
+        "product_id": int(product["id"]),
+        "product_name": product["name"],
+        "quantity": amount,
+        "price": product["price"],
+        "currency": product["currency"],
+    }
+    events.append_event(
+        conn,
+        int(conversation["id"]),
+        "deal_linked",
+        {"deal_id": deal["id"], "product_id": product["id"]},
+        actor="bot",
+        deal_id=int(deal["id"]),
+        idempotency_key=f"{turn_key}:deal",
+    )
+    events.append_event(
+        conn,
+        int(conversation["id"]),
+        "offer_set",
+        {"offer": offer},
+        actor="bot",
+        deal_id=int(deal["id"]),
+        idempotency_key=f"{turn_key}:offer",
+    )
+    return offer, deal
+
+
+def confirm_sale(
+    conn,
+    conversation: dict,
+    *,
+    product_id: int,
+    quantity: int,
+    slots: dict,
+    turn_key: str,
+) -> tuple[dict, dict, bool]:
+    """Create the sale once, attach it to the active deal and win the deal."""
+    existing = sales.active_sale_for_conversation(conn, int(conversation["id"]))
+    if existing is not None:
+        if int(existing["product_id"]) != int(product_id):
+            raise Invalid("another sale is already open for this conversation")
+        if existing.get("deal_id") is not None:
+            return existing, deals.get_deal(conn, int(existing["deal_id"])), False
+        deal, _created = ensure_deal(
+            conn,
+            customer_id=int(conversation["customer_id"]),
+            product_id=int(product_id),
+            quantity=int(existing["quantity"]),
+            channel_focus=conversation.get("channel"),
+        )
+        deals.attach_sale(conn, int(deal["id"]), int(existing["id"]))
+        existing = sales.get_sale(conn, int(existing["id"]))
+        return existing, deal, False
+
+    sale = sales.create_sale(
+        conn,
+        conversation_id=int(conversation["id"]),
+        customer_id=int(conversation["customer_id"]),
+        product_id=int(product_id),
+        quantity=max(1, int(quantity or 1)),
+        recipient_name=slots.get("recipient_name"),
+        delivery_zone=slots.get("delivery_zone"),
+        delivery_address=slots.get("delivery_address"),
+        customer_phone=slots.get("customer_phone"),
+        source="bot",
+    )
+    deal, _created = ensure_deal(
+        conn,
+        customer_id=int(conversation["customer_id"]),
+        product_id=int(product_id),
+        quantity=int(sale["quantity"]),
+        channel_focus=conversation.get("channel"),
+    )
+    deal = deals.attach_sale(conn, int(deal["id"]), int(sale["id"]))
+    sale = sales.get_sale(conn, int(sale["id"]))
+    events.append_event(
+        conn,
+        int(conversation["id"]),
+        "sale_created",
+        {
+            "sale_id": sale["id"],
+            "order_code": sale["order_code"],
+            "amount": sale["amount"],
+            "currency": sale["currency"],
+            "status": sale["status"],
+            "deal_id": deal["id"],
+        },
+        actor="bot",
+        deal_id=int(deal["id"]),
+        idempotency_key=f"{turn_key}:sale",
+    )
+    return sale, deal, True
+
+
+def close_deal_lost(conn, deal_id: int | None, reason: str) -> dict | None:
+    """Close an active deal as lost; terminal deals are left untouched."""
+    if deal_id is None:
+        return None
+    deal = deals.get_deal(conn, int(deal_id))
+    if deal["status"] not in ("OPEN", "HANDOFF"):
+        return deal
+    return deals.transition(conn, int(deal_id), "LOST", reason=reason)

@@ -57,6 +57,7 @@ class Understanding:
     needs_evidence: bool = False
     evidence: tuple[str, ...] = ()
     rejected: bool = False
+    confirms: bool = False
     abusive: bool = False
     confidence: float = 0.0
 
@@ -68,6 +69,7 @@ class TurnContext:
     focus_product_id: int | None = None
     facts: Mapping[str, Any] = field(default_factory=dict)
     pending_offer: Mapping[str, Any] | None = None
+    deal_id: int | None = None
     deal_status: str | None = None
     catalog_ready: bool = False
 

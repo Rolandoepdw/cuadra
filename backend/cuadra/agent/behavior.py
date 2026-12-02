@@ -42,7 +42,7 @@ def select_move(context: TurnContext, understanding: Understanding) -> MoveChoic
     if context.pending_offer is not None:
         if understanding.missing_fields:
             return MoveChoice(Move.ASK_DATA, "offer is missing delivery data")
-        if understanding.intent == Intent.BUY:
+        if understanding.intent == Intent.BUY or understanding.confirms:
             return MoveChoice(Move.CONFIRM_SALE, "customer confirmed the offer")
         return MoveChoice(Move.ASK_CLARIFY, "offer needs explicit confirmation")
 

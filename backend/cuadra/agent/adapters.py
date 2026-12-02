@@ -53,6 +53,12 @@ _REJECTION = re.compile(
     re.IGNORECASE,
 )
 
+_AFFIRMATIVE = re.compile(
+    r"^\s*(?:s[ií]|dale|ok(?:ay)?|confirmo|confirmado|claro|de acuerdo|"
+    r"perfecto|vamos|lo quiero|lo llevo|res[eé]rvamelo|res[eé]rvalo|pa'?lante)\b",
+    re.IGNORECASE,
+)
+
 
 @dataclass
 class _ToolFrame:
@@ -86,6 +92,7 @@ def map_intent(intent: llm.Intent, text: str = "") -> Understanding:
         is_question=is_question,
         needs_evidence=is_question,
         rejected=bool(_REJECTION.search(text or "")),
+        confirms=bool(_AFFIRMATIVE.match(text or "")),
         confidence=float(intent.confianza),
     )
 
@@ -194,6 +201,25 @@ def _public_evidence(tools: ToolSnapshot) -> list[dict]:
     stock = tools.data.get("stock")
     if isinstance(stock, dict):
         evidence.append({"tool": "catalog.check_stock", "data": stock})
+    sale = tools.data.get("sale")
+    if isinstance(sale, dict):
+        evidence.append(
+            {
+                "tool": "sales.create_sale",
+                "data": {
+                    key: sale.get(key)
+                    for key in (
+                        "id",
+                        "order_code",
+                        "product_id",
+                        "quantity",
+                        "amount",
+                        "currency",
+                        "status",
+                    )
+                },
+            }
+        )
     return evidence
 
 
@@ -223,6 +249,10 @@ def build_compose(conn, conversation, text: str):
             legacy_context,
             product_source="intent",
         )
+        sale = tools.data.get("sale")
+        if isinstance(sale, dict) and sale.get("amount") is not None:
+            # The confirmation may quote the sale total, not only the unit price.
+            guard_context["quoted_prices"].append(sale["amount"])
         messages, _ = ContextBuilder(
             conn,
             conversation,
@@ -241,6 +271,8 @@ def build_compose(conn, conversation, text: str):
             "No afirmes nada que no esté en la evidencia; si falta un dato, "
             "dilo y ofrece verificarlo."
         )
+        if understanding.missing_fields:
+            extra += " Datos que faltan: " + ", ".join(understanding.missing_fields) + "."
         send = model_gateway.chat_fn(
             conn, conversation_id=int(conversation["id"])
         )

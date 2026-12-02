@@ -766,8 +766,8 @@ Selector
 > fusión auditada, outbox idempotente, statechart/behavior tree puros, runtime
 > mínimo de turno conectado a NLU, tools de catálogo y composición v1, gateway
 > ordenado con pin/deadline/intentos, guardrails de composición, escalación de
-> handoff enlazada a deal, worker de outbox y runner de evaluación contra
-> `handle_turn` con 8 escenarios. Suite: 770 tests.
+> handoff enlazada a deal, oferta/datos/venta v2, worker de outbox y runner de
+> evaluación contra `handle_turn` con 8 escenarios. Suite: 777 tests.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
@@ -788,7 +788,7 @@ Selector
 | `backend/cuadra/domain/customers.py` | Modificar | Contacto CI normalizado, candidatos de fusión, búsqueda por CI; no fusionar sin auditoría. |
 | `backend/cuadra/domain/customer_panel.py` | Modificar | Fusión de historial, tags, notas, contactos, ventas y comisiones; evento de auditoría. |
 | `backend/cuadra/domain/conversations.py` | Modificar | `engine`, `state_version`, `channel_threads`, identidad por cuenta/hilo; no romper v1. |
-| `backend/cuadra/domain/sales.py` | Modificar | `deal_id`, cancelación post-venta idempotente, enlace con ledger, estados válidos. |
+| `backend/cuadra/domain/sales.py` | Hecho (v2 sale) | `deal_id`, cancelación post-venta idempotente, enlace con ledger, estados válidos. |
 | `backend/cuadra/domain/escalations.py` | Hecho (handoff v2) | `deal_id`, dedupe por pregunta, estados; el runtime crea una escalación cuando falta evidencia. |
 | `backend/cuadra/domain/turns.py` | Modificar | `engine`, `state_version`, `model_profile`; replay y auditoría. |
 | `backend/cuadra/domain/settings.py` | Modificar | Claves de flags, lista de modelos y pin, presupuesto y retención. |
@@ -866,7 +866,7 @@ Selector
 |---|---|---|
 | `backend/tests/golden/conversations/` | Hecho | Contrato JSONL y 8 escenarios iniciales; crecer a 20–30 antes del baseline. |
 | `backend/scripts/eval_conversations.py` | Hecho (inicial) | Valida, inspecciona y ejecuta el catálogo con `--run` contra `handle_turn`; los checks no observables se reportan como `unsupported`. |
-| `backend/cuadra/agent/eval_runner.py` | Hecho (inicial) | Siembra fixtures, ejecuta turnos y evalúa solo expectativas observables: rechazo, handoff, tools de catálogo, venta creada y fallo visible. |
+| `backend/cuadra/agent/eval_runner.py` | Hecho (venta) | Ejecuta escenarios, siembra zona/cobertura y verifica venta, `sale_status`, `sale_zone`, tools, rechazo y handoff. | Siembra fixtures, ejecuta turnos y evalúa solo expectativas observables: rechazo, handoff, tools de catálogo, venta creada y fallo visible. |
 | `backend/scripts/check_v2_gates.py` | Crear | Gates de regresión: duplicados, invención, rechazo, escalaciones, herramientas, p95, coste y CI. |
 | `backend/scripts/reconcile_v2_cutover.py` | Crear | Reconciliar ventas abiertas, escalaciones y despachos antes de encender v2. |
 | `backend/scripts/product_quality.py` | Crear | Reporte de completitud de catálogo: specs, imágenes, beneficios, garantía. |
@@ -884,6 +884,7 @@ Selector
 | `backend/tests/test_v2_cutover.py` | Crear | Flags, cohorte, rollback, jobs viejos, reconciliación. |
 | `backend/tests/test_v2_actions.py` | Hecho (handoff) | Escalación creada, deal enlazado, dedupe de turno/pregunta y pregunta sin producto. |
 | `backend/tests/test_v2_worker.py` | Hecho (inicial) | Entrega, reintento con backoff, FAILED y resolución del target Telegram. |
+| `backend/tests/test_v2_sale.py` | Hecho | Oferta persistida, captura de datos, confirmación idempotente, venta/deal WON y rechazo. |
 | `backend/tests/test_v2_golden.py` | Crear | Catálogo y aserciones de estado/DB; baseline y regresión. |
 | `backend/tests/test_turns.py` | Modificar | Añadir casos de engine v2 sin romper v1. |
 | `backend/tests/test_catalog_mutations.py` | Modificar | `deal_id`, escalación correlacionada, cancelación. |

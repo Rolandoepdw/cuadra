@@ -107,6 +107,12 @@ class V2AdapterTests(unittest.TestCase):
         self.assertTrue(understanding.needs_evidence)
         self.assertEqual(understanding.confidence, 0.91)
 
+    def test_map_intent_flags_an_affirmative(self):
+        understanding = adapters.map_intent(
+            self._intent(intencion="otro"), "Sí, dale"
+        )
+        self.assertTrue(understanding.confirms)
+
     def test_map_intent_flags_an_explicit_rejection(self):
         understanding = adapters.map_intent(
             self._intent(intencion="otro"), "Mejor no, ya no quiero comprar."
@@ -299,7 +305,13 @@ class V2AdapterTests(unittest.TestCase):
         self.assertEqual(queued[0]["payload"], {"text": "La Laptop cuesta 720 USD."})
         types = [event["type"] for event in events.list_events(self.conn, self.conversation_id)]
         self.assertEqual(
-            types, ["message_inbound", "state_changed", "message_outbound"]
+            types,
+            [
+                "message_inbound",
+                "facts_updated",
+                "state_changed",
+                "message_outbound",
+            ],
         )
 
     def test_runtime_uses_the_catalog_model_and_records_both_attempts(self):
