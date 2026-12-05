@@ -209,6 +209,51 @@ class V2AdapterTests(unittest.TestCase):
             run_tools(TurnContext(mode=Mode.DISCOVERY), understanding)
         )
 
+    def test_compose_hydrates_search_candidates_without_internal_fields(self):
+        self.conn.execute(
+            """INSERT INTO products
+               (id, supplier_id, category_id, name, description, price, currency,
+                commission, commission_currency, commission_type, stock,
+                stock_reserved, status, specifications_json)
+               VALUES (2, 1, 1, 'Laptop ASUS ZenBook 14', 'Otra laptop', 980.0,
+                       'USD', 1.0, 'USD', 'FIXED', 2, 0, 'ACTIVE',
+                       '{"ram": "16 GB"}')"""
+        )
+        self.conn.commit()
+        run_tools = adapters.build_tools(self.conn, self.conversation)
+        understanding = Understanding(
+            intent=Intent.PRICE,
+            product_query="laptop",
+            is_question=True,
+            needs_evidence=True,
+        )
+        snapshot = asyncio.run(
+            run_tools(TurnContext(mode=Mode.DISCOVERY), understanding)
+        )
+        self.assertTrue(snapshot.data.get("candidates"))
+        compose_mock = AsyncMock(return_value="Tenemos dos laptops.")
+        with patch("cuadra.ai.llm.compose", new=compose_mock):
+            compose = adapters.build_compose(
+                self.conn, self.conversation, "busco una laptop"
+            )
+            reply = asyncio.run(
+                compose(
+                    TurnContext(mode=Mode.DISCOVERY),
+                    understanding,
+                    Decision(
+                        mode_before=Mode.DISCOVERY,
+                        mode_after=Mode.RECOMMENDATION,
+                        move=Move.PROPOSE_OFFER,
+                        reason="catalog candidates",
+                    ),
+                    snapshot,
+                )
+            )
+        self.assertEqual(reply, "Tenemos dos laptops.")
+        prompt = str(compose_mock.await_args.args[0])
+        self.assertIn("Laptop Ultraligera", prompt)
+        self.assertIn("Laptop ASUS ZenBook 14", prompt)
+
     def test_compose_retries_a_guardrail_violation_before_sending(self):
         understanding, snapshot = self._price_snapshot()
         compose_mock = AsyncMock(

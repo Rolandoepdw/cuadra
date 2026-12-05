@@ -238,11 +238,23 @@ def build_compose(conn, conversation, text: str):
                 product = catalog.get_product(conn, int(product_id))
             except catalog.NotFound:
                 product = None
-        candidates = [
-            row
-            for row in tools.data.get("candidates") or []
-            if isinstance(row, dict) and row.get("id") != product_id
-        ]
+        # `catalog.search` returns the public CatalogProduct shape, which has no
+        # supplier_id. ContextBuilder renders internal product rows, so hydrate
+        # candidates here instead of leaking internal fields through the tool.
+        candidates = []
+        seen_candidates: set[int] = set()
+        for row in tools.data.get("candidates") or []:
+            if not isinstance(row, dict) or row.get("id") is None:
+                continue
+            candidate_id = int(row["id"])
+            if candidate_id == product_id or candidate_id in seen_candidates:
+                continue
+            try:
+                candidate = catalog.get_product(conn, candidate_id)
+            except catalog.NotFound:
+                continue
+            seen_candidates.add(candidate_id)
+            candidates.append(candidate)
         guard_context = _guard_context(
             product,
             candidates,
