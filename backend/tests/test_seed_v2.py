@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from cuadra import config, db
-from cuadra.domain import settings
+from cuadra.domain import conversations, settings
 
 BACKEND = Path(__file__).resolve().parents[1]
 
@@ -72,6 +72,45 @@ class V2SeedTests(unittest.TestCase):
         self.assertEqual(statuses["OUT_OF_STOCK"], 3)
         self.assertEqual(statuses["PAUSED"], 1)
         self.assertEqual(statuses["ACTIVE"], 21)
+
+    def test_conversation_reset_preserves_the_catalog_and_models(self):
+        self.seed_v2.seed(self.conn, self.catalog, self.secrets)
+        self.conn.execute(
+            """INSERT INTO llm_providers
+               (id, name, kind, base_url, api_key, enabled)
+               VALUES (1, 'Test provider', 'openai', 'http://test/v1', 'secret', 1)"""
+        )
+        self.conn.execute(
+            """INSERT INTO llm_models
+               (id, provider_id, model_id, display_name, visible, available)
+               VALUES (1, 1, 'test-model', 'test-model', 1, 1)"""
+        )
+        self.conn.commit()
+        settings.set(self.conn, settings.LLM_ACTIVE_MODEL_KEY, "1")
+        customer = conversations.get_or_create_customer(
+            self.conn, "telegram", "conversation-reset", "Cliente Reset"
+        )
+        conversation = conversations.get_or_create_open_conversation(
+            self.conn, int(customer["id"]), "telegram", identity="userbot"
+        )
+        conversations.add_message(
+            self.conn,
+            int(conversation["id"]),
+            "INBOUND",
+            "customer",
+            body="Hola",
+        )
+
+        cleared = self.seed_v2._clear_conversations(self.conn)
+        self.assertIn("conversations", cleared)
+        for table in ("customers", "conversations", "messages", "turns"):
+            self.assertEqual(self._count(table), 0, table)
+        self.assertEqual(self._count("products"), 25)
+        self.assertEqual(self._count("suppliers"), 1)
+        self.assertEqual(self._count("llm_models"), 1)
+        self.assertEqual(
+            settings.get(self.conn, settings.LLM_ACTIVE_MODEL_KEY), "1"
+        )
 
     def test_reset_clears_data_but_preserves_models_and_settings(self):
         self.conn.execute(

@@ -42,6 +42,39 @@ KEEP_TABLES = {
     "settings",
 }
 
+CONVERSATION_TABLES = (
+    "alerts",
+    "channel_threads",
+    "commission_ledger",
+    "conversation_events",
+    "conversation_facts",
+    "conversation_state",
+    "conversations",
+    "customer_channels",
+    "customer_ci",
+    "customer_contacts",
+    "customer_merge_candidates",
+    "customer_merges",
+    "customer_notes",
+    "customer_signals",
+    "customer_tags",
+    "customers",
+    "deals",
+    "escalations",
+    "events",
+    "jobs",
+    "llm_attempts",
+    "llm_calls",
+    "llm_usage",
+    "messages",
+    "outbox",
+    "sales",
+    "sender_state",
+    "traces",
+    "turn_decisions",
+    "turns",
+)
+
 
 def _load(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
@@ -96,6 +129,30 @@ def _clear_data(conn) -> list[str]:
     finally:
         conn.execute("PRAGMA foreign_keys = ON")
     return names
+
+
+def _clear_conversations(conn) -> list[str]:
+    """Delete operational data while preserving catalog, models and settings."""
+    conn.execute("PRAGMA foreign_keys = OFF")
+    deleted = []
+    try:
+        for name in CONVERSATION_TABLES:
+            exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                (name,),
+            ).fetchone()
+            if exists is None:
+                continue
+            conn.execute(f'DELETE FROM "{name}"')
+            try:
+                conn.execute("DELETE FROM sqlite_sequence WHERE name = ?", (name,))
+            except Exception:  # noqa: BLE001 - table without AUTOINCREMENT
+                pass
+            deleted.append(name)
+        conn.commit()
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
+    return deleted
 
 
 def _upsert_zone(conn, name: str) -> int:
@@ -252,7 +309,13 @@ def main() -> int:
     parser.add_argument("--db", default=str(config.DB_PATH))
     parser.add_argument("--catalog", default=str(CATALOG_PATH))
     parser.add_argument("--secrets", default=str(SECRETS_PATH))
-    parser.add_argument("--reset", action="store_true")
+    reset_group = parser.add_mutually_exclusive_group()
+    reset_group.add_argument("--reset", action="store_true")
+    reset_group.add_argument(
+        "--reset-conversations",
+        action="store_true",
+        help="clear customers, conversations, sales, escalations and queues",
+    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--no-backup", action="store_true")
     parser.add_argument("--engine", choices=("v1", "v2"), default=None)
@@ -262,30 +325,38 @@ def main() -> int:
     secrets = _load(Path(args.secrets))
     db_path = Path(args.db).resolve()
     if args.dry_run:
+        action = "reset conversations" if args.reset_conversations else "seed"
         print(
-            f"would seed {len(catalog['products'])} products, "
+            f"would {action}: {len(catalog['products'])} products, "
             f"{len(catalog['zones'])} zones, "
-            f"{len(catalog['categories'])} categories into {db_path}"
+            f"{len(catalog['categories'])} categories in {db_path}"
         )
-        print(f"supplier={catalog['supplier']['name']} reset={args.reset}")
+        print(
+            f"supplier={catalog['supplier']['name']} "
+            f"reset={args.reset} reset_conversations={args.reset_conversations}"
+        )
         return 0
 
     instance.acquire()
     try:
         config.DB_PATH = db_path
         _checkpoint(db_path)
-        if args.reset and not args.no_backup:
+        if (args.reset or args.reset_conversations) and not args.no_backup:
             backup = _backup(db_path)
             print(f"backup: {backup}")
         conn = db.connect()
         try:
             applied = db.apply_migrations(conn)
-            cleared = _clear_data(conn) if args.reset else []
-            manifest = seed(conn, catalog, secrets)
-            if args.engine:
-                flags.set_engine(conn, args.engine)
-            sales.set_sale_mode(conn, "autonomous")
-            settings.set(conn, settings.DELIVERY_TRANSPORT_POLICY, "coordinated")
+            if args.reset_conversations:
+                cleared = _clear_conversations(conn)
+                manifest = None
+            else:
+                cleared = _clear_data(conn) if args.reset else []
+                manifest = seed(conn, catalog, secrets)
+                if args.engine:
+                    flags.set_engine(conn, args.engine)
+                sales.set_sale_mode(conn, "autonomous")
+                settings.set(conn, settings.DELIVERY_TRANSPORT_POLICY, "coordinated")
         finally:
             conn.close()
     finally:
@@ -295,15 +366,18 @@ def main() -> int:
         print(f"cleared {len(cleared)} tables")
     if applied:
         print(f"migrations applied: {', '.join(applied)}")
-    print(
-        f"seeded supplier #{manifest['supplier_id']} "
-        f"({catalog['supplier']['name']} / "
-        f"{catalog['supplier'].get('business_alias', '')})"
-    )
-    print(
-        f"zones={manifest['zones']} categories={manifest['categories']} "
-        f"products={manifest['products']}"
-    )
+    if manifest is None:
+        print("conversations reset; catalog, models and settings preserved")
+    else:
+        print(
+            f"seeded supplier #{manifest['supplier_id']} "
+            f"({catalog['supplier']['name']} / "
+            f"{catalog['supplier'].get('business_alias', '')})"
+        )
+        print(
+            f"zones={manifest['zones']} categories={manifest['categories']} "
+            f"products={manifest['products']}"
+        )
     return 0
 
 

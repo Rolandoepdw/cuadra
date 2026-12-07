@@ -11,7 +11,7 @@
 
 <p align="center">
   <img alt="L3.7" src="https://img.shields.io/badge/L3.7-endurecimiento-10E0A0?style=for-the-badge&labelColor=101828">
-  <img alt="735 tests" src="https://img.shields.io/badge/tests-790-10E0A0?style=for-the-badge&labelColor=101828">
+  <img alt="735 tests" src="https://img.shields.io/badge/tests-791-10E0A0?style=for-the-badge&labelColor=101828">
   <img alt="offline" src="https://img.shields.io/badge/offline-100%25-10E0A0?style=for-the-badge&labelColor=101828">
 </p>
 
@@ -146,7 +146,7 @@ Los colores salen del logo: verde menta sobre azul noche.
 | Datos | SQLite, FTS5 y embeddings opcionales con FastEmbed |
 | Agente | Orquestador propio, política determinista y LLM local (llama.cpp / GGUF) |
 | Panel | React 19, TypeScript, Vite 6 y Tailwind 4 |
-| Pruebas | `unittest` (790) y `tsc` |
+| Pruebas | `unittest` (791) y `tsc` |
 
 ## Estructura del repositorio
 
@@ -159,7 +159,7 @@ cuadra/
 │   │   ├── api/           # FastAPI + panel
 │   │   └── channels/      # userbot Telethon + operador
 │   ├── migrations/        # SQL aditivo (024 = multi-categoría)
-│   ├── tests/             # 790 tests
+│   ├── tests/             # 791 tests
 │   └── scripts/           # seeds, replay y laboratorio
 ├── dashboard/             # React + Vite
 ├── cuadra_doc/            # visión, planes, runbook y bitácoras
@@ -215,6 +215,7 @@ productos detallados):
 cd backend
 .venv\Scripts\python.exe scripts\seed_v2.py --dry-run
 .venv\Scripts\python.exe scripts\seed_v2.py --reset
+.venv\Scripts\python.exe scripts\seed_v2.py --reset-conversations
 ```
 
 El catálogo vive en `backend/seeds/v2_catalog.json` (versionado). Los
@@ -222,7 +223,8 @@ identificadores de Telegram van en `backend/data/seed_v2.json` (ignorado por
 git); el ejemplo está en `backend/seeds/seed_v2.secrets.example.json`.
 `--reset` conserva `llm_providers`, `llm_models`, `settings` y
 `schema_migrations`, y crea un backup en `backend/data/archive/` antes de
-limpiar.
+limpiar. `--reset-conversations` hace lo mismo con la operación diaria pero
+conserva el catálogo completo; es el reset recomendado entre sesiones de prueba.
 
 ## Variables de entorno
 
