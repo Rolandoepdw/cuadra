@@ -71,6 +71,36 @@ class BehaviorTests(unittest.TestCase):
             understanding(intent=Intent.OBJECTION, objection="precio"),
         )
         self.assertEqual(choice.move, Move.HANDLE_OBJECTION)
+        self.assertTrue(choice.needs_supplier)
+
+    def test_unanswered_question_requires_supplier_but_complaint_does_not(self):
+        question = behavior.select_move(
+            TurnContext(),
+            understanding(
+                intent=Intent.PRICE,
+                is_question=True,
+                needs_evidence=True,
+            ),
+        )
+        self.assertEqual(question.move, Move.HANDOFF)
+        self.assertTrue(question.needs_supplier)
+
+        complaint = behavior.select_move(
+            TurnContext(),
+            understanding(intent=Intent.COMPLAINT),
+        )
+        self.assertEqual(complaint.move, Move.HANDOFF)
+        self.assertFalse(complaint.needs_supplier)
+
+        decision = policy.decide(
+            TurnContext(),
+            understanding(
+                intent=Intent.PRICE,
+                is_question=True,
+                needs_evidence=True,
+            ),
+        )
+        self.assertTrue(decision.needs_supplier)
 
     def test_pending_offer_asks_for_missing_data_or_confirms(self):
         pending = {"product_id": 1, "quantity": 1}

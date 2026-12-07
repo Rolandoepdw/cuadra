@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 from cuadra import config, db
 from cuadra.agent import model_gateway
 from cuadra.ai import llm
-from cuadra.domain import conversations
+from cuadra.domain import conversations, settings
 
 
 class V2ModelGatewayTests(unittest.TestCase):
@@ -79,6 +79,16 @@ class V2ModelGatewayTests(unittest.TestCase):
         self._model("fijado", priority=999, pinned=1)
         order = [choice.model_id for choice in model_gateway.ordered_models(self.conn)]
         self.assertEqual(order, ["fijado", "urgente", "normal"])
+
+    def test_active_model_goes_first(self):
+        self._model("normal", priority=10)
+        chosen = self._model("elegido", priority=999)
+        settings.set(
+            self.conn, settings.LLM_ACTIVE_MODEL_KEY, str(chosen)
+        )
+        order = [choice.model_id for choice in model_gateway.ordered_models(self.conn)]
+        self.assertEqual(order[0], "elegido")
+        self.assertIn("normal", order)
 
     def test_unusable_rows_are_not_offered(self):
         self._model("ok", priority=10)

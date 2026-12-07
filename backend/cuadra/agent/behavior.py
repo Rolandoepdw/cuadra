@@ -28,7 +28,11 @@ def select_move(context: TurnContext, understanding: Understanding) -> MoveChoic
     # Answer a direct question only when the runtime has evidence for it.
     if understanding.is_question:
         if understanding.needs_evidence and not understanding.evidence:
-            return MoveChoice(Move.HANDOFF, "question requires evidence")
+            return MoveChoice(
+                Move.HANDOFF,
+                "question requires evidence",
+                needs_supplier=True,
+            )
         return MoveChoice(
             Move.ANSWER_QUESTION,
             "direct question",
@@ -36,7 +40,11 @@ def select_move(context: TurnContext, understanding: Understanding) -> MoveChoic
         )
 
     if understanding.objection is not None or understanding.intent == Intent.OBJECTION:
-        return MoveChoice(Move.HANDLE_OBJECTION, "objection detected")
+        return MoveChoice(
+            Move.HANDLE_OBJECTION,
+            "objection detected",
+            needs_supplier=understanding.objection == "precio",
+        )
 
     # Closing: an offer exists; collect data or ask for confirmation.
     if context.pending_offer is not None:

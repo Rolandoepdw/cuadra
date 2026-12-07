@@ -28,4 +28,5 @@ def decide(context: TurnContext, understanding: Understanding) -> Decision:
         move=choice.move,
         reason=choice.reason,
         evidence=choice.evidence,
+        needs_supplier=choice.needs_supplier,
     )

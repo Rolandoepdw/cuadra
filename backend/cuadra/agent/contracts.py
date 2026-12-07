@@ -79,6 +79,7 @@ class MoveChoice:
     move: Move
     reason: str
     evidence: tuple[str, ...] = ()
+    needs_supplier: bool = False
 
 
 @dataclass(frozen=True)
@@ -88,3 +89,4 @@ class Decision:
     move: Move
     reason: str
     evidence: tuple[str, ...] = ()
+    needs_supplier: bool = False

@@ -53,6 +53,27 @@ _REJECTION = re.compile(
     re.IGNORECASE,
 )
 
+_PRICE_OBJECTION = re.compile(
+    r"\b(?:est[aá] muy caro|muy caro|caro|costoso|descuento|rebaja|"
+    r"fuera de presupuesto|no me alcanza)\b",
+    re.IGNORECASE,
+)
+
+_SUPPLIER_MENTION = re.compile(r"\b(proveedor|almac[eé]n|tcp)\b", re.IGNORECASE)
+_SUPPLIER_ACTION = re.compile(
+    r"\b(consult|verific|revis|pregunt|averig|confirm|aviso|avisar|respond)\w*",
+    re.IGNORECASE,
+)
+
+
+def _promises_supplier(reply: str) -> bool:
+    """True when the reply promises a supplier check without an action behind it."""
+    return bool(
+        _SUPPLIER_MENTION.search(reply or "")
+        and _SUPPLIER_ACTION.search(reply or "")
+    )
+
+
 _AFFIRMATIVE = re.compile(
     r"^\s*(?:s[ií]|dale|ok(?:ay)?|confirmo|confirmado|claro|de acuerdo|"
     r"perfecto|vamos|lo quiero|lo llevo|res[eé]rvamelo|res[eé]rvalo|pa'?lante)\b",
@@ -83,12 +104,18 @@ def build_registry() -> tools_base.Registry:
 def map_intent(intent: llm.Intent, text: str = "") -> Understanding:
     """Translate the v1 NLU shape into the pure v2 contract."""
     mapped = _INTENT_MAP.get(intent.intencion, Intent.OTHER)
-    is_question = mapped in _QUESTION_INTENTS or bool(intent.datos_faltantes)
+    objection = "precio" if _PRICE_OBJECTION.search(text or "") else None
+    if objection is not None:
+        mapped = Intent.OBJECTION
+    is_question = (
+        mapped in _QUESTION_INTENTS or bool(intent.datos_faltantes)
+    ) and objection is None
     return Understanding(
         intent=mapped,
         product_query=intent.producto,
         quantity=intent.cantidad,
         missing_fields=tuple(dict.fromkeys(intent.datos_faltantes or ())),
+        objection=objection,
         is_question=is_question,
         needs_evidence=is_question,
         rejected=bool(_REJECTION.search(text or "")),
@@ -195,6 +222,31 @@ def build_tools(conn, conversation, *, registry=None):
 
 def _public_evidence(tools: ToolSnapshot) -> list[dict]:
     evidence: list[dict] = []
+    candidates = tools.data.get("candidates")
+    if isinstance(candidates, list) and candidates:
+        evidence.append(
+            {
+                "tool": "catalog.search",
+                "data": {
+                    "products": [
+                        {
+                            key: row.get(key)
+                            for key in (
+                                "id",
+                                "name",
+                                "price",
+                                "currency",
+                                "stock",
+                                "status",
+                                "availability",
+                            )
+                        }
+                        for row in candidates
+                        if isinstance(row, dict)
+                    ]
+                },
+            }
+        )
     product = tools.data.get("product")
     if isinstance(product, dict):
         evidence.append({"tool": "catalog.get", "data": product})
@@ -298,6 +350,16 @@ def build_compose(conn, conversation, text: str):
                 actor="system",
             )
 
+        escalated = isinstance(tools.data.get("escalation"), dict) or (
+            "escalations.create" in tools.evidence
+        )
+
+        def _validate(candidate: str) -> tuple[bool, str]:
+            ok, reason = guardrails.validate_reply(candidate, guard_context)
+            if ok and not escalated and _promises_supplier(candidate):
+                return False, "supplier_promise"
+            return ok, reason
+
         reply = await llm.compose(
             messages,
             text,
@@ -305,11 +367,16 @@ def build_compose(conn, conversation, text: str):
             conversation_id=int(conversation["id"]),
             chat_fn=send,
         )
-        ok, reason = guardrails.validate_reply(reply, guard_context)
+        ok, reason = _validate(reply)
         if ok:
             return reply
         _record("retry", reason)
-        correction = f"{extra}\n{prompts.GUARDRAIL_CORRECTION}"
+        correction = (
+            f"{extra}\n{prompts.GUARDRAIL_CORRECTION}\n"
+            "No prometas consultar, verificar ni revisar con el proveedor o "
+            "almacén si no hay una escalación creada. Responde con la evidencia "
+            "disponible o pide el dato que falta."
+        )
         reply = await llm.compose(
             messages,
             text,
@@ -317,7 +384,7 @@ def build_compose(conn, conversation, text: str):
             conversation_id=int(conversation["id"]),
             chat_fn=send,
         )
-        ok, reason = guardrails.validate_reply(reply, guard_context)
+        ok, reason = _validate(reply)
         if ok:
             return reply
         _record("failed", reason)

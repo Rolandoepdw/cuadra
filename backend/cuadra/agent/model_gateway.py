@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from cuadra import config
-from cuadra.ai import llm, llm_profiles
+from cuadra.ai import llm, llm_catalog, llm_profiles
 
 
 class GatewayConfigError(RuntimeError):
@@ -66,7 +66,7 @@ def _choice(row) -> ModelChoice:
 
 
 def ordered_models(conn) -> list[ModelChoice]:
-    """Visible/available models, pinned first, then ascending priority."""
+    """Active model first, then pinned models, then ascending priority."""
     rows = conn.execute(
         """SELECT m.id AS model_db_id, m.model_id, m.priority, m.pinned,
                   p.id AS provider_id, p.name AS provider_name,
@@ -78,7 +78,15 @@ def ordered_models(conn) -> list[ModelChoice]:
                      CASE p.kind WHEN 'local' THEN 1 ELSE 0 END,
                      p.id, m.model_id COLLATE NOCASE"""
     ).fetchall()
-    return [_choice(row) for row in rows]
+    choices = [_choice(row) for row in rows]
+    active_id = llm_catalog.active_model_id(conn)
+    if active_id is not None:
+        active = [choice for choice in choices if choice.model_db_id == active_id]
+        if active:
+            choices = active + [
+                choice for choice in choices if choice.model_db_id != active_id
+            ]
+    return choices
 
 
 def profile_for(choice: ModelChoice) -> llm_profiles.LlmProfile:

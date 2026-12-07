@@ -103,6 +103,31 @@ class V2EscalationActionTests(unittest.TestCase):
         self.assertIn("handoff_started", types)
         self.assertEqual(len(outbox.list_outbox(self.conn)), 1)
 
+    def test_price_objection_escalates_without_being_a_question(self):
+        async def understand(_context, _text):
+            return Understanding(
+                intent=Intent.OBJECTION,
+                objection="precio",
+                is_question=False,
+                needs_evidence=False,
+            )
+
+        result = asyncio.run(
+            handle_turn(
+                self.conn,
+                self._turn("turn-1", "Está caro, ¿me haces un descuento?"),
+                understand=understand,
+                run_tools=self._tools_without_evidence,
+                compose=self._compose,
+            )
+        )
+        self.assertEqual(result.decision.move.value, "HANDLE_OBJECTION")
+        self.assertTrue(result.decision.needs_supplier)
+        self.assertIsNotNone(result.escalation_id)
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM escalations").fetchone()[0], 1
+        )
+
     def test_duplicate_turn_does_not_create_a_second_escalation(self):
         first = self._run("turn-1")
         second = self._run("turn-1")

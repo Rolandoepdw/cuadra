@@ -113,6 +113,22 @@ class V2AdapterTests(unittest.TestCase):
         )
         self.assertTrue(understanding.confirms)
 
+    def test_map_intent_maps_a_price_complaint_to_objection(self):
+        understanding = adapters.map_intent(
+            self._intent(intencion="queja", confianza=0.55),
+            "Está caro, ¿me haces un descuento?",
+        )
+        self.assertEqual(understanding.intent, Intent.OBJECTION)
+        self.assertEqual(understanding.objection, "precio")
+
+    def test_map_intent_keeps_a_real_complaint_as_complaint(self):
+        understanding = adapters.map_intent(
+            self._intent(intencion="queja", confianza=0.9),
+            "Nadie me responde, esto es una estafa",
+        )
+        self.assertEqual(understanding.intent, Intent.COMPLAINT)
+        self.assertIsNone(understanding.objection)
+
     def test_map_intent_flags_an_explicit_rejection(self):
         understanding = adapters.map_intent(
             self._intent(intencion="otro"), "Mejor no, ya no quiero comprar."
@@ -253,6 +269,9 @@ class V2AdapterTests(unittest.TestCase):
         prompt = str(compose_mock.await_args.args[0])
         self.assertIn("Laptop Ultraligera", prompt)
         self.assertIn("Laptop ASUS ZenBook 14", prompt)
+        extra = str(compose_mock.await_args.kwargs["extra"])
+        self.assertIn("catalog.search", extra)
+        self.assertIn("Laptop ASUS ZenBook 14", extra)
 
     def test_compose_retries_a_guardrail_violation_before_sending(self):
         understanding, snapshot = self._price_snapshot()
@@ -286,6 +305,36 @@ class V2AdapterTests(unittest.TestCase):
         )
         types = [event["type"] for event in events.list_events(self.conn, self.conversation_id)]
         self.assertIn("guardrail_violation", types)
+
+    def test_compose_retries_a_supplier_promise_without_escalation(self):
+        understanding, snapshot = self._price_snapshot()
+        compose_mock = AsyncMock(
+            side_effect=[
+                "Déjame verificarlo con el almacén y te confirmo.",
+                "No puedo confirmarlo todavía.",
+            ]
+        )
+        with patch("cuadra.ai.llm.compose", new=compose_mock):
+            compose = adapters.build_compose(
+                self.conn, self.conversation, "¿tiene garantía de 2 años?"
+            )
+            reply = asyncio.run(
+                compose(
+                    TurnContext(mode=Mode.DISCOVERY),
+                    understanding,
+                    Decision(
+                        mode_before=Mode.DISCOVERY,
+                        mode_after=Mode.HANDOFF,
+                        move=Move.HANDOFF,
+                        reason="question requires evidence",
+                    ),
+                    snapshot,
+                )
+            )
+        self.assertEqual(reply, "No puedo confirmarlo todavía.")
+        self.assertEqual(compose_mock.await_count, 2)
+        second_extra = compose_mock.await_args_list[1].kwargs["extra"]
+        self.assertIn("proveedor", second_extra.lower())
 
     def test_compose_fails_closed_after_the_second_violation(self):
         understanding, snapshot = self._price_snapshot()

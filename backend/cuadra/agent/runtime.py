@@ -186,12 +186,7 @@ async def handle_turn(
                 context, pending_offer=offer, deal_id=int(deal["id"])
             )
 
-    if (
-        decision.move == Move.HANDOFF
-        and understanding.is_question
-        and not understanding.rejected
-        and not understanding.evidence
-    ):
+    if decision.needs_supplier and not understanding.rejected:
         escalation = actions.escalate_question(
             conn,
             conversation,
