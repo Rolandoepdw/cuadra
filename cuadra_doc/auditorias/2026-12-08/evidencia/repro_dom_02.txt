@@ -1,0 +1,21 @@
+Reproducción de DOM-02 — stock inválido y reservas superadas
+============================================================
+
+Entorno: base temporal, Python 3.13. No se usó la base real.
+
+Parte 1 — stock negativo en un producto sin reservas:
+
+stock set to -1 -> -1 available 0
+stock set to 0 -> 0 available 0
+
+Parte 2 — stock físico por debajo de las reservas:
+
+before stock 5 reserved 2
+after stock 0 reserved 2 available 0
+deliver rejected: Invalid physical stock is below the reserved quantity
+
+Interpretación:
+  - ProductIn/ProductPatch no validan stock >= 0.
+  - catalog.update_product no exige stock >= stock_reserved.
+  - available_units recorta a 0 y oculta la inconsistencia.
+  - La venta existente falla al entregar.

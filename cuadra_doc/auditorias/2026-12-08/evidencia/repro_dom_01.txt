@@ -1,0 +1,24 @@
+Reproducción de DOM-01 — comisión al editar cantidad
+=====================================================
+
+Entorno: base temporal, pruebas de finanzas, Python 3.13.
+No se usó la base real ni Telegram.
+
+Script (resumen):
+  - Crear venta FIXED de 10 USD/unidad con quantity=2.
+  - Cambiar quantity a 3 con sales.update_sale_quantity.
+  - Crear venta PERCENT al 10 % con price=200 y quantity=1.
+  - Cambiar quantity a 2.
+  - Leer sales.commission y commission_ledger.
+
+Salida real:
+
+product 1: qty 2->3; amount 200.0->300.0 (expected 300.0); commission_total 20.0->60.0
+  ledger total=300.0 earned=60.0 payout=240.0
+product 3: qty 1->2; amount 200.0->400.0 (expected 400.0); commission_total 20.0->80.0
+  ledger total=400.0 earned=80.0 payout=320.0
+
+Interpretación:
+  - FIXED: 10 USD/unidad * 3 = 30 esperado; se registró 60.
+  - PERCENT: 10 % de 400 = 40 esperado; se registró 80.
+  - La causa es usar sales.commission (total) como si fuera la tarifa.

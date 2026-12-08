@@ -759,7 +759,8 @@ Selector
 | `backend/migrations/027_v2_state.sql` | Hecho | `conversation_events`, `conversation_state`, `deals`, `turn_decisions`, `llm_attempts`, `llm_usage`, `alerts`, `channel_threads`, `customer_ci`, `customer_merge_candidates`, `feature_flags`, `outbox`. |
 | `backend/migrations/028_v2_deal_links.sql` | Hecho | Enlaza `sales` y `escalations` con `deals`; el dominio financiero sigue siendo la autoridad. |
 | `backend/migrations/029_v2_model_priority.sql` | Hecho | Añade `priority` y `pinned` a `llm_models`; un solo pin y orden estable para el gateway. |
-| `backend/migrations/030_v2_cutover.sql` | Pendiente | Añadir `engine`, `engine_version`, `state_version`, `model_profile` a conversaciones/deals/turnos; índices; backfill de v1; columnas de engine/lease en jobs. |
+| `backend/migrations/030_audit_2026_12_08.sql` | Hecho | Correcciones funcionales de la auditoría: `sales.commission_rate`, `conversation_state.last_event_id` y `outbox.rate_limit_hits`. |
+| `backend/migrations/031_v2_cutover.sql` | Pendiente | Añadir `engine`, `engine_version`, `state_version`, `model_profile` a conversaciones/deals/turnos; índices; backfill de v1; columnas de engine/lease en jobs. |
 
 > Estado de la fase 0 (2026-12-01): `v1-stable` creado, rama `v2` activa,
 > migraciones `027`/`028`, ledger/fold reproducible, deals, identidad CI con
@@ -774,9 +775,12 @@ Selector
 > operativo completo (turno, outbox, venta, despacho y escalación) pasa con
 > adaptadores falsos. El smoke real a un chat propio pasó: mensajes de cliente,
 > venta despachada al TCP, escalación enviada y turno con el modelo real.
-> Suite: 811 tests. El mundo v2 tiene seed realista con 25 productos, 8 zonas
+> Suite: 830 tests. El mundo v2 tiene seed realista con 25 productos, 8 zonas
 > y el TCP `@rolandopl`; el engine v1/v2 se cambia desde el dashboard global y
-> por conversación.
+> por conversación. La auditoría `2026-12-08` dejó cerrados los fallos
+> funcionales de dinero, stock, fallback del compositor, FloodWait/pacing,
+> proyección, escalación y cierre; el detalle está en
+> `cuadra_doc/auditorias/2026-12-08/08_ESTADO_CORRECCION.md`.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |
 | `backend/.env.example` | Modificar | Documentar nuevas variables sin secretos. |
 | `backend/.env.remote.example` | Modificar | Perfil remoto actual y lista ordenada de modelos, sin claves. |
@@ -785,7 +789,7 @@ Selector
 | `backend/cuadra/agent/contracts.py` | Hecho | Contratos tipados: `Mode`, `Move`, `Intent`, `Understanding`, `TurnContext`, `Decision`. |
 | `backend/cuadra/agent/flags.py` | Hecho (dashboard) | Selector `v1`/`v2` por configuración, setting persistido u override por conversación; falta cohorte porcentual. |
 | `backend/cuadra/agent/observability.py` | Crear | `trace_id`, `turn_decision`, hash de prompt/política, versión de engine. |
-| `backend/cuadra/agent/alerts.py` | Crear | Catálogo de alertas, severidad, dedupe, silencio, envío a Telegram/WhatsApp, runbook. |
+| `backend/cuadra/agent/alerts.py` | Hecho (mínimo) | Persistencia y dedupe de alertas para fallos del compositor y outbox; falta API, panel, silencio y envío al operador. |
 
 ### Fase 1 — Estado, ledger y deals
 

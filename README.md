@@ -146,7 +146,7 @@ Los colores salen del logo: verde menta sobre azul noche.
 | Datos | SQLite, FTS5 y embeddings opcionales con FastEmbed |
 | Agente | Orquestador propio, política determinista y LLM local (llama.cpp / GGUF) |
 | Panel | React 19, TypeScript, Vite 6 y Tailwind 4 |
-| Pruebas | `unittest` (811) y `tsc` |
+| Pruebas | `unittest` (830) y `tsc` |
 
 ## Estructura del repositorio
 
@@ -158,8 +158,8 @@ cuadra/
 │   │   ├── domain/        # catálogo, ventas, clientes, finanzas
 │   │   ├── api/           # FastAPI + panel
 │   │   └── channels/      # userbot Telethon + operador
-│   ├── migrations/        # SQL aditivo (024 = multi-categoría)
-│   ├── tests/             # 811 tests
+│   ├── migrations/        # SQL aditivo (030 = correcciones de auditoría)
+│   ├── tests/             # 830 tests
 │   └── scripts/           # seeds, replay y laboratorio
 ├── dashboard/             # React + Vite
 ├── cuadra_doc/            # visión, planes, runbook y bitácoras
@@ -283,6 +283,8 @@ navegador.
 | L3.7: endurecimiento y runbook | ✅ (código y guía; pendientes carga, replay y revisión) |
 | L3.7.1: contexto de posventa, memoria y escalaciones | ✅ (commit `aea8198`) |
 | P0 de auditoría: media, ledger, FloodWait, seed y deep links | ✅ (commit `e951158`; 636 tests) |
+| v2: ledger, deals, runtime, venta, outbox y engine switch | ✅ experimental; rollback inmediato a v1 |
+| Auditoría 2026-12-08: comisión, stock, fallback, FloodWait, pacing, proyección, escalación y cierre | ✅ funcional; PIN, retención y panel de operación quedan para hardening |
 
 ## Privacidad y secretos
 
@@ -304,6 +306,8 @@ navegador.
 | [`cuadra_doc/agent_feature_doc/14_VISION_Y_CAPACIDADES_DEL_AGENTE.md`](cuadra_doc/agent_feature_doc/14_VISION_Y_CAPACIDADES_DEL_AGENTE.md) | Visión y decisiones del agente |
 | [`cuadra_doc/agent_feature_doc/15_PLAN_FASE_L3.md`](cuadra_doc/agent_feature_doc/15_PLAN_FASE_L3.md) | Plan y estado de la fase L3 |
 | [`cuadra_doc/agent_feature_doc/11_RUNBOOK_OPERACION.md`](cuadra_doc/agent_feature_doc/11_RUNBOOK_OPERACION.md) | Operación real |
+| [`cuadra_doc/auditorias/2026-12-08/README.md`](cuadra_doc/auditorias/2026-12-08/README.md) | Auditoría vigente: hallazgos, verificación y backlog |
+| [`cuadra_doc/auditorias/2026-12-08/08_ESTADO_CORRECCION.md`](cuadra_doc/auditorias/2026-12-08/08_ESTADO_CORRECCION.md) | Qué se corrigió y qué queda para el bloque de seguridad |
 
 ## Licencia
 

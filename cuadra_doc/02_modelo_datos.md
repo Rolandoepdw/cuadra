@@ -1,8 +1,8 @@
 ---
 tipo: modelo_datos
 proyecto: Cuadra
-estado: implementado (migraciones 001–024)
-actualizado: 2026-11-29
+estado: implementado (migraciones 001–030)
+actualizado: 2026-12-08
 tags: [sqlite, schema, ventas, comisiones]
 ---
 
@@ -45,7 +45,7 @@ Verbatim en `backend/migrations/001_init.sql`. Resumen de referencia:
 | `conversations` | Sesión de atención | `status`: `ACTIVE`, `WAITING_TCP`, `CLOSED`; `identity`: `bot`/`userbot` (cuenta por la que entró y se responde) |
 | `messages` | Historial completo (contexto del LLM y auditoría) | `direction`: `INBOUND`/`OUTBOUND`; `author`: `customer`/`bot`/`tcp`/`operator`; `type`: `text`/`audio`/`image`/`document` |
 | `escalations` | Bucle crítico de consulta al TCP | `status`: `PENDING`, `ANSWERED`, `RESOLVED`, `CANCELLED`, `TIMEOUT` |
-| `sales` | Ventas y comisiones | `status`: `DRAFT`, `PENDING_APPROVAL`, `PENDING_DISPATCH`, `DISPATCHED`, `CONFIRMED`, `DELIVERED`, `SETTLED`, `CANCELLED`, `NEEDS_OPERATOR` (**no `PAID`**: se migró a `SETTLED`); `source`: `bot`/`operator`; `commission_type`: `FIXED`/`PERCENT` |
+| `sales` | Ventas y comisiones | `status`: `DRAFT`, `PENDING_APPROVAL`, `PENDING_DISPATCH`, `DISPATCHED`, `CONFIRMED`, `DELIVERED`, `SETTLED`, `CANCELLED`, `NEEDS_OPERATOR` (**no `PAID`**: se migró a `SETTLED`); `source`: `bot`/`operator`; `commission_type`: `FIXED`/`PERCENT`; `commission` es el total ganado y `commission_rate` la tarifa congelada (importe unitario o porcentaje) |
 | `broadcast_groups` | Grupos de difusión (canal-agnósticos) | `status`: `ACTIVE`, `PAUSED` (desactivado), `BLOCKED` (lista negra); `sender`: `bot`/`userbot` (default `userbot`); topes `max_posts_per_day`, `min/max_interval_s` (segundos); `peer_id` cachea el id de Telethon ya resuelto |
 | `group_categories` | Categorías permitidas por grupo (M:N) | — |
 | `zones` | Catálogo de zonas de mensajería | `name` único, `active` |
@@ -60,14 +60,27 @@ Verbatim en `backend/migrations/001_init.sql`. Resumen de referencia:
 | `settings` | Configuración mutable por clave | Defaults de difusión en `broadcast.default_*`; recurrencia en `broadcast.repeat_*`; pausa global en `broadcast.publishing` |
 | `schema_migrations` | Runner de migraciones (creada por `db.py`) | — |
 
-> **El esquema ejecutable manda:** la fuente de verdad son las migraciones de `backend/migrations/` aplicadas en orden (24 ficheros: `001` base, `002` settings, `003` sender/imágenes, `004` userbot/zona/estrategia, `005` identidad de conversación, `006` ciclos de difusión, `007` zonas, `008` zonas por TCP, `009` rate limits de Telegram, `010` categorías de eventos, `011` controles de publicación, `012` observabilidad/turnos, `013` memoria/retrieval, `014` ventas/finanzas, `015` mutaciones de catálogo, `016` peer TCP, `017` follow-up, `018` pases por defecto, `019` trazas, `020` outcomes, `021` panel de clientes, `022` retención, `023` zonas por producto, `024` multi-categoría). Este documento es el resumen de referencia; si divergen, se corrige el documento.
+> **El esquema ejecutable manda:** la fuente de verdad son las migraciones de `backend/migrations/` aplicadas en orden (30 ficheros: `001` base, `002` settings, `003` sender/imágenes, `004` userbot/zona/estrategia, `005` identidad de conversación, `006` ciclos de difusión, `007` zonas, `008` zonas por TCP, `009` rate limits de Telegram, `010` categorías de eventos, `011` controles de publicación, `012` observabilidad/turnos, `013` memoria/retrieval, `014` ventas/finanzas, `015` mutaciones de catálogo, `016` peer TCP, `017` follow-up, `018` pases por defecto, `019` trazas, `020` outcomes, `021` panel de clientes, `022` retención, `023` zonas por producto, `024` multi-categoría, `025` userbot único, `026` proveedores LLM, `027` estado v2, `028` enlaces de deals v2, `029` prioridad de modelos v2, `030` correcciones de auditoría 2026-12-08). Este documento es el resumen de referencia; si divergen, se corrige el documento.
+
+### 2.1 Tablas del runtime v2 (migraciones 027–030)
+
+| Tabla | Rol |
+|---|---|
+| `conversation_events` | Ledger append-only por conversación; única fuente de verdad del estado v2. |
+| `conversation_state` | Proyección reconstruible; `last_event_id` detecta una proyección obsoleta. |
+| `deals` | Foco comercial por cliente/producto; sobrevive a la conversación. |
+| `outbox` | Entrega idempotente al canal; `rate_limit_hits` separa pacing local de castigos reales. |
+| `llm_attempts` | Intentos del gateway por modelo (ok/error/latencia/coste). |
+| `turn_decisions`, `llm_usage`, `alerts`, `channel_threads`, `feature_flags`, `customer_ci`, `customer_merge_candidates` | Soporte de decisiones, coste, alertas, hilos de canal, flags e identidad. |
+
+Las tablas financieras (`sales`, `commission_ledger`, `escalations`) siguen siendo la autoridad del dinero y de la operación; el ledger v2 solo proyecta estado conversacional.
 
 ## 3. Notas de implementación
 
 - **WAL + un solo escritor:** todo `INSERT/UPDATE` sale de cuadra-core. El dashboard escribe únicamente vía la API REST del core (nunca abre la BD directamente).
 - **`products.specifications_json`:** extensiones JSON1 de SQLite disponibles por defecto. Ejemplo:
   `{"car_cable": "Sí, incluido", "warranty": "6 meses", "beach_delivery": "24h"}` — se enriquece con cada respuesta del TCP y se inyecta en el contexto del LLM para no volver a preguntar.
-- **Fotografía histórica en `sales.context_json`:** al crear la venta se congela precio, moneda, comisión y zona del TCP del momento — una auditoría no puede depender de datos editables del catálogo. **Pendiente B-02:** cambiar la cantidad de una venta abierta aún recalcula con el catálogo vivo; el arreglo es usar el snapshot.
+- **Fotografía histórica en `sales.context_json`:** al crear la venta se congela precio, moneda, comisión y zona del TCP del momento — una auditoría no puede depender de datos editables del catálogo. **B-02 resuelto (2026-12-08):** `sales.commission_rate` conserva la tarifa original y el cambio de cantidad recalcula desde ella, nunca desde el total.
 - **Moneda explícita en todo:** ni precios ni comisiones sin `currency`/`commission_currency`. **`commission_currency` es intencional:** lo habitual es cobrar la comisión en USD aunque el precio esté en CUP. Conversiones (si algún día se necesitan) se hacen al registrar la venta, no al consultar.
 - **Identidad de cliente:** la llave natural es `(channel, identifier)`. El mismo cliente en Telegram y WhatsApp futuro son dos filas de `customer_channels` apuntando al mismo `customers.id` (el merge es manual/operativo). En Telegram, `identifier` es siempre el **id numérico**, nunca el `@usuario` (que puede cambiar de dueño).
 - **Rutas de imágenes:** relativas bajo `data/` (p. ej. `fotos/product_12/img_001.jpg`), nunca rutas absolutas — la BD es portable entre máquinas. Las imágenes se comprimen al subir (máx. 1280 px, ~500 KB) y se sirven solo bajo `/media/fotos/...`.

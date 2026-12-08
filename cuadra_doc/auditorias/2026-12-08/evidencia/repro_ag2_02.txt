@@ -1,0 +1,17 @@
+Reproducción de AG2-02 — RateLimited en el outbox v2
+=====================================================
+
+Entorno: base temporal, test_v2_worker, Python 3.13.
+Se usó un RateLimited(3600) que simula un FloodWait de una hora.
+
+Salida real:
+
+1 PENDING 1 2026-12-08 08:23:40 RateLimited: FloodWait 3600s
+2 PENDING 2 2026-12-08 08:23:45 RateLimited: FloodWait 3600s
+3 FAILED 3 2026-12-08 08:23:55 RateLimited: FloodWait 3600s
+final FAILED
+
+Interpretación:
+  - El worker aplica backoff de 5 s y 10 s, no el retry_after de una hora.
+  - Al tercer intento marca FAILED.
+  - La cola v1 sí distingue RateLimited y respeta retry_at; el worker v2 no.

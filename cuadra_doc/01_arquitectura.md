@@ -180,6 +180,32 @@ el id numérico y lo persiste (`supplier_peer_resolved`). Si el peer ya existe y
 remitente es otro, **no** se rutea como TCP y se emite `supplier_peer_mismatch` (el
 handle pudo cambiar de dueño). El userbot atiende solo chats privados entrantes; los grupos se usan para difusión saliente, no como clientes.
 
+### 4.1 Runtime v2 (engine conmutable)
+
+`CUADRA_AGENT_ENGINE` o el toggle del panel eligen `v1` o `v2` por configuración,
+setting global o conversación. En v2:
+
+- **Ledger primero:** `conversation_events` es append-only e idempotente por clave;
+  `conversation_state` es una proyección reconstruible con `last_event_id`. Si el
+  ledger tiene eventos posteriores, la proyección se considera obsoleta y se
+  vuelve a plegar antes del turno.
+- **Decisión pura:** `policy`/`behavior` eligen el movimiento (`ASK_DATA`,
+  `HANDOFF`, `PROPOSE_OFFER`, `CONFIRM_SALE`, `RESPECT_REJECTION`, etc.) sin
+  efectos; `actions` traduce el movimiento a escrituras de dominio.
+- **Venta y escalación:** la venta sigue viviendo en `sales` y
+  `commission_ledger`; la escalación sigue en `escalations`. El ledger solo
+  registra el estado conversacional y enlaza el `deal`.
+- **Outbox:** la respuesta se encola en `outbox` y el worker la entrega con el
+  mismo token bucket y piso por chat que v1. Un `RateLimited` local no consume
+  intentos; un castigo real incrementa `rate_limit_hits`.
+- **Degradación:** si el compositor falla, el runtime responde con una plantilla
+  determinista, abre handoff visible cuando hay producto y registra
+  `composer_failed` + alerta. Nunca deja al cliente sin respuesta por una caída
+  del modelo.
+- **Límites conocidos:** no hay todavía API/panel de operación para outbox y
+  alertas, ni retención específica del ledger v2. Ambos están en el bloque de
+  hardening previo a producción (auditoría `2026-12-08`).
+
 ## 5. Concurrencia y colas (punto crítico)
 
 - **Una sola cola FIFO persistente** (`jobs` en SQLite): sobrevive a apagones; al arrancar se reanudan pendientes.
