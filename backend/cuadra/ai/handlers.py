@@ -663,6 +663,13 @@ async def send_message(payload: dict) -> None:
             return
         message = conversations.get_message(conn, message_id)
         conversation = conversations.get_conversation(conn, conversation_id)
+        if conversation["status"] == "CLOSED":
+            log.debug(
+                "conversation %s is closed, skipping message %s",
+                conversation_id,
+                message_id,
+            )
+            return
         target = conversations.get_channel_identifier(
             conn, conversation["customer_id"], conversation["channel"]
         )

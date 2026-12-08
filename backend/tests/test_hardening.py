@@ -12,8 +12,9 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
-from cuadra import config, db
+from cuadra import config, db, main
 from cuadra.ai import assembler, context, guardrails, handlers, ingest, prompts, queue
 from cuadra.domain import catalog, conversations, sales
 
@@ -479,6 +480,19 @@ class PersonaTests(unittest.TestCase):
         self.assertTrue(
             guardrails.check_persona("No soy un bot, soy de Cuadra")
         )
+
+
+class IntegrityGuardTests(unittest.TestCase):
+    """INF-03: a corrupt database must stop the core before it writes."""
+
+    def test_corrupt_database_fails_closed(self):
+        with patch("cuadra.main.db.integrity_ok", return_value=False):
+            with self.assertRaisesRegex(RuntimeError, "integrity"):
+                main._require_integrity(object())
+
+    def test_healthy_database_passes(self):
+        with patch("cuadra.main.db.integrity_ok", return_value=True):
+            main._require_integrity(object())
 
 
 if __name__ == "__main__":

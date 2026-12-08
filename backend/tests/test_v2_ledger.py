@@ -84,6 +84,45 @@ class V2LedgerTests(unittest.TestCase):
         self.assertEqual(rebuilt["facts"], {"name": "Ana"})
         self.assertEqual(rebuilt["state_version"], 2)
 
+    def test_projection_folds_more_than_a_thousand_events(self):
+        self._append("offer_set", {"offer": {"product_id": 7, "quantity": 1}})
+        self.conn.executemany(
+            """INSERT INTO conversation_events
+               (conversation_id, type, payload_json, actor)
+               VALUES (?, 'message_inbound', '{"text":"hola"}', 'customer')""",
+            [(self.conversation_id,)] * 1004,
+        )
+        self._append("facts_updated", {"facts": {"name": "Ana"}})
+        self.conn.commit()
+
+        state.project(self.conn, self.conversation_id)
+
+        projected = state.get_state(self.conn, self.conversation_id)
+        self.assertIsNotNone(projected)
+        self.assertEqual(projected["pending_offer"]["product_id"], 7)
+        self.assertEqual(projected["facts"], {"name": "Ana"})
+        self.assertEqual(projected["state_version"], 1006)
+        latest = self.conn.execute(
+            "SELECT MAX(id) FROM conversation_events WHERE conversation_id = ?",
+            (self.conversation_id,),
+        ).fetchone()[0]
+        self.assertEqual(projected["last_event_id"], latest)
+
+    def test_a_newer_event_marks_the_projection_as_stale(self):
+        self._append("conversation_opened", {})
+        state.project(self.conn, self.conversation_id)
+        self.assertIsNotNone(state.get_state(self.conn, self.conversation_id))
+
+        self._append("facts_updated", {"facts": {"zone": "Playa"}})
+
+        self.assertIsNone(state.get_state(self.conn, self.conversation_id))
+        rebuilt = state.project(self.conn, self.conversation_id)
+        self.assertEqual(rebuilt["facts"], {"zone": "Playa"})
+        self.assertEqual(
+            state.get_state(self.conn, self.conversation_id)["facts"],
+            {"zone": "Playa"},
+        )
+
     def test_unknown_event_is_rejected_without_writing(self):
         with self.assertRaises(ValueError):
             self._append("invented_event", {})

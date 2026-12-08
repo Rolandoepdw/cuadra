@@ -53,6 +53,21 @@ _REJECTION = re.compile(
     re.IGNORECASE,
 )
 
+# The v1 light NLU has no abuse label either. Keep this list narrow and
+# deterministic: safety must not depend on the model's mood.
+_ABUSIVE = re.compile(
+    r"\b(?:idiota|imb[eé]cil|est[uú]pido|pendej[oa]|"
+    r"hij[oa]\s+de\s+puta|puta|mierda|basura|in[uú]til|"
+    r"no\s+me\s+jodas|que\s+te\s+den)\b",
+    re.IGNORECASE,
+)
+
+_SMALL_TALK = re.compile(
+    r"^\s*(?:hola|holi|buenas|buenos\s+d[ií]as|buenas\s+tardes|"
+    r"buenas\s+noches|hey|saludos|qu[eé]\s+tal|gracias|muchas\s+gracias)\b",
+    re.IGNORECASE,
+)
+
 _LIST_REQUEST = re.compile(
     r"\b(?:cu[aá]les|qu[eé] tienes|listado|cat[aá]logo|opciones|"
     r"disponibles|mu[eé]strame|dame una lista|busco|buscando|necesito)\b",
@@ -113,6 +128,13 @@ def map_intent(intent: llm.Intent, text: str = "") -> Understanding:
     objection = "precio" if _PRICE_OBJECTION.search(text or "") else None
     if objection is not None:
         mapped = Intent.OBJECTION
+    if (
+        mapped == Intent.OTHER
+        and not objection
+        and not intent.producto
+        and _SMALL_TALK.search(text or "")
+    ):
+        mapped = Intent.SMALL_TALK
     is_question = (
         mapped in _QUESTION_INTENTS or bool(intent.datos_faltantes)
     ) and objection is None
@@ -128,6 +150,7 @@ def map_intent(intent: llm.Intent, text: str = "") -> Understanding:
         confirms=bool(_AFFIRMATIVE.match(text or "")),
         list_request=bool(_LIST_REQUEST.search(text or ""))
         and not intent.producto,
+        abusive=bool(_ABUSIVE.search(text or "")),
         confidence=float(intent.confianza),
     )
 

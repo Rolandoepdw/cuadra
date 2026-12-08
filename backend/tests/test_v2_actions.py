@@ -110,6 +110,10 @@ class V2EscalationActionTests(unittest.TestCase):
         self.assertEqual(deal["channel_focus"], "telegram")
         self.assertEqual(result.state["mode"], "HANDOFF")
         self.assertEqual(result.state["deal_id"], deal["id"])
+        conversation = conversations.get_conversation(
+            self.conn, int(self.conversation["id"])
+        )
+        self.assertEqual(conversation["status"], "WAITING_TCP")
         types = [event["type"] for event in events.list_events(self.conn, self.conversation["id"])]
         self.assertIn("deal_linked", types)
         self.assertIn("handoff_started", types)
@@ -139,6 +143,37 @@ class V2EscalationActionTests(unittest.TestCase):
         self.assertEqual(
             self.conn.execute("SELECT COUNT(*) FROM escalations").fetchone()[0], 1
         )
+
+    def test_composer_failure_opens_a_visible_handoff_when_a_product_is_known(self):
+        async def understand(_context, _text):
+            return Understanding(intent=Intent.OTHER, product_query="laptop")
+
+        async def failing(*_args):
+            raise RuntimeError("model down")
+
+        result = asyncio.run(
+            handle_turn(
+                self.conn,
+                self._turn("turn-compose-fail", "Me interesa la laptop"),
+                understand=understand,
+                run_tools=self._tools_without_evidence,
+                compose=failing,
+            )
+        )
+
+        self.assertEqual(result.decision.move.value, "HANDOFF")
+        self.assertIsNotNone(result.escalation_id)
+        self.assertIn("proveedor", result.reply)
+        conversation = conversations.get_conversation(
+            self.conn, int(self.conversation["id"])
+        )
+        self.assertEqual(conversation["status"], "WAITING_TCP")
+        types = [
+            event["type"]
+            for event in events.list_events(self.conn, int(self.conversation["id"]))
+        ]
+        self.assertIn("composer_failed", types)
+        self.assertIn("handoff_started", types)
 
     def test_second_product_can_create_a_second_open_sale(self):
         slots = {

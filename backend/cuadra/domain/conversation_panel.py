@@ -601,6 +601,20 @@ def close(conn, conversation_id: int) -> dict:
                   )""",
             (conversation_id,),
         )
+        # AG2-08: a closed chat must not receive a reply the operator cancelled.
+        conn.execute(
+            """UPDATE outbox
+                  SET status = 'CANCELLED', updated_at = ?
+                WHERE conversation_id = ?
+                  AND status IN ('PENDING', 'SENDING')""",
+            (now, conversation_id),
+        )
+        conn.execute(
+            """DELETE FROM jobs
+                WHERE type = 'send_message' AND status = 'PENDING'
+                  AND json_extract(payload_json, '$.conversation_id') = ?""",
+            (conversation_id,),
+        )
         conn.commit()
         events.log(
             conn,
@@ -610,5 +624,16 @@ def close(conn, conversation_id: int) -> dict:
             entity="conversations",
             entity_id=conversation_id,
             details={"previous_status": conversation["status"]},
+        )
+        # Keep the v2 ledger in sync even when the close came from v1/operator.
+        from cuadra.agent import events as ledger_events
+
+        ledger_events.append_event(
+            conn,
+            conversation_id,
+            "conversation_closed",
+            {"previous_status": conversation["status"]},
+            actor="operator",
+            idempotency_key=f"conversation:{conversation_id}:closed",
         )
     return _get_item(conn, conversation_id)

@@ -119,6 +119,8 @@ class V2SaleFlowTests(unittest.TestCase):
         self.assertIsNotNone(confirmed.sale_id)
         self.assertTrue(confirmed.order_code.startswith("V-"))
         self.assertIsNone(confirmed.state["pending_offer"])
+        self.assertEqual(confirmed.state["mode"], "POST_SALE")
+        self.assertEqual(confirmed.state["stage"], "POST_SALE")
         sale = self.conn.execute(
             "SELECT * FROM sales WHERE id = ?", (confirmed.sale_id,)
         ).fetchone()

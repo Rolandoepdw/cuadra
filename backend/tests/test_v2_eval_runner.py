@@ -39,9 +39,17 @@ class V2EvalRunnerTests(unittest.TestCase):
         self._tmp.cleanup()
 
     @staticmethod
-    def _fake(understand_value=None, reply="respuesta", tools=None, compose_error=None):
+    def _fake(
+        understand_value=None,
+        reply="respuesta",
+        tools=None,
+        compose_error=None,
+        understand_error=None,
+    ):
         def factory(_conn, _conversation, _text):
             async def understand(_context, _text):
+                if understand_error is not None:
+                    raise understand_error
                 return understand_value or Understanding()
 
             async def run_tools(_context, _understanding):
@@ -128,11 +136,38 @@ class V2EvalRunnerTests(unittest.TestCase):
         check = next(check for check in run.checks if check.name == "tools")
         self.assertEqual(check.status, "unsupported")
 
-    def test_failure_is_visible_and_recorded(self):
+    def test_composer_failure_is_absorbed_as_a_safe_reply(self):
+        run = eval_runner.run_scenario(
+            self.conn,
+            scenario(
+                expect={
+                    "turn_status": "OK",
+                    "visible_error": False,
+                }
+            ),
+            adapters_factory=self._fake(compose_error=RuntimeError("model down")),
+        )
+        statuses = {check.name: check.status for check in run.checks}
+        self.assertEqual(statuses["turn_status"], "pass")
+        self.assertEqual(statuses["visible_error"], "pass")
+        self.assertTrue(run.turns[0].reply)
+        self.assertIsNone(run.turns[0].error)
+        event_types = [
+            row["type"]
+            for row in self.conn.execute(
+                "SELECT type FROM conversation_events WHERE conversation_id = ?",
+                (run.state["conversation_id"],),
+            )
+        ]
+        self.assertIn("composer_failed", event_types)
+
+    def test_a_hard_failure_is_visible_and_recorded(self):
         run = eval_runner.run_scenario(
             self.conn,
             scenario(expect={"turn_status": "FAILED", "visible_error": True}),
-            adapters_factory=self._fake(compose_error=RuntimeError("model down")),
+            adapters_factory=self._fake(
+                understand_error=RuntimeError("nlu down")
+            ),
         )
         statuses = {check.name: check.status for check in run.checks}
         self.assertEqual(statuses["turn_status"], "pass")

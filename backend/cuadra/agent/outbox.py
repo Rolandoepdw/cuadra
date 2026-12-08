@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
+from cuadra import config
 from cuadra.domain.errors import Invalid, NotFound
 
 
@@ -174,4 +175,78 @@ def mark_failed(
                 message_id,
             ),
         )
+    return get_message(conn, message_id)
+
+
+def defer_for_rate_limit(
+    conn,
+    message_id: int,
+    error: str,
+    *,
+    retry_at: str,
+    penalize: bool,
+) -> dict:
+    """Park a rate-limited message without spending normal delivery attempts.
+
+    Local pacing (`penalize=False`) never counts against the message. A real
+    Telegram punishment increments `rate_limit_hits`; after
+    `QUEUE_RATE_LIMIT_MAX_HITS` real hits the message is marked FAILED so the
+    operator can see it instead of retrying forever.
+    """
+    message = get_message(conn, message_id)
+    if message["status"] != "SENDING":
+        raise Invalid(f"cannot defer a {message['status']} message")
+    hits = int(message.get("rate_limit_hits") or 0) + (1 if penalize else 0)
+    status = (
+        "FAILED"
+        if penalize and hits >= config.QUEUE_RATE_LIMIT_MAX_HITS
+        else "PENDING"
+    )
+    with conn:
+        conn.execute(
+            """UPDATE outbox
+                  SET status = ?, rate_limit_hits = ?, last_error = ?,
+                      next_attempt_at = ?, updated_at = ?
+                WHERE id = ?""",
+            (
+                status,
+                hits,
+                str(error)[:1000],
+                retry_at,
+                _now(),
+                message_id,
+            ),
+        )
+    if status == "FAILED":
+        from cuadra.agent import alerts
+
+        alerts.record(
+            conn,
+            "outbox_failed",
+            f"Outbox message {message_id} exhausted its rate-limit budget",
+            severity="critical",
+            entity="outbox",
+            entity_id=message_id,
+            details={
+                "conversation_id": message.get("conversation_id"),
+                "rate_limit_hits": hits,
+                "max_hits": config.QUEUE_RATE_LIMIT_MAX_HITS,
+                "error": str(error)[:500],
+            },
+            dedupe_key=f"outbox:{message_id}:failed",
+        )
+    return get_message(conn, message_id)
+
+
+def cancel(conn, message_id: int, reason: str | None = None) -> dict:
+    """Cancel a message that was not sent yet; sent messages stay untouched."""
+    message = get_message(conn, message_id)
+    if message["status"] in ("PENDING", "SENDING"):
+        with conn:
+            conn.execute(
+                """UPDATE outbox
+                      SET status = 'CANCELLED', last_error = ?, updated_at = ?
+                    WHERE id = ?""",
+                (str(reason or "cancelled")[:1000], _now(), message_id),
+            )
     return get_message(conn, message_id)

@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from cuadra import config, db
+from cuadra.agent import events as ledger_events
 from cuadra.ai import handlers, ingest, offers, tcp_extractor, tcp_triage
 from cuadra.ai.turn import policy
 from cuadra.domain import catalog, catalog_mutations, conversations
@@ -373,6 +374,11 @@ class TestResumption(Phase4Fixture):
                 "SELECT status FROM conversations WHERE id = ?", (conversation_id,)
             ).fetchone()
             self.assertEqual(row["status"], "ACTIVE")
+            event_types = [
+                event["type"]
+                for event in ledger_events.list_events(self.conn, conversation_id)
+            ]
+            self.assertIn("handoff_resolved", event_types)
 
     def test_resume_does_not_reopen_closed_conversation(self):
         self.conn.execute("UPDATE conversations SET status = 'CLOSED' WHERE id = 2")

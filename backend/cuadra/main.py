@@ -87,6 +87,15 @@ def _warn_suppliers_without_peer() -> None:
         conn.close()
 
 
+def _require_integrity(conn) -> None:
+    """Fail closed before touching a corrupt database (INF-03)."""
+    if not db.integrity_ok(conn):
+        log.critical("DATABASE INTEGRITY FAILURE — check backups (01 §7.1)")
+        raise RuntimeError(
+            "database integrity check failed; restore a backup before starting Cuadra"
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     config.ensure_dirs()
@@ -98,13 +107,14 @@ async def lifespan(app: FastAPI):
 
     conn = db.connect()
     try:
+        # INF-03: never migrate or write on a corrupt database. A restart after
+        # restoring a backup is the only safe path.
+        _require_integrity(conn)
         applied = db.apply_migrations(conn)
         if applied:
             log.info("migrations applied: %s", ", ".join(applied))
         llm_profiles.ensure_mode(conn)
         llm_catalog.ensure_defaults(conn)
-        if not db.integrity_ok(conn):
-            log.critical("DATABASE INTEGRITY FAILURE — check backups (01 §7.1)")
     finally:
         conn.close()
 

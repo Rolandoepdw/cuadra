@@ -174,6 +174,21 @@ def close_idle(conn, hours: float | None = None) -> int:
             WHERE status = 'OPEN' AND conversation_id IN ({placeholders})""",
         ids,
     )
+    # A closed chat must not receive a queued v2 reply or a v1 send job.
+    conn.execute(
+        f"""UPDATE outbox
+               SET status = 'CANCELLED', updated_at = datetime('now')
+             WHERE conversation_id IN ({placeholders})
+               AND status IN ('PENDING', 'SENDING')""",
+        ids,
+    )
+    conn.execute(
+        f"""DELETE FROM jobs
+             WHERE type = 'send_message' AND status = 'PENDING'
+               AND json_extract(payload_json, '$.conversation_id') IN
+                   ({placeholders})""",
+        ids,
+    )
     conn.commit()
     return len(ids)
 

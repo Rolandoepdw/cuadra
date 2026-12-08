@@ -20,6 +20,7 @@ EVENT_TYPES = frozenset(
         "sale_created",
         "conversation_closed",
         "guardrail_violation",
+        "composer_failed",
     }
 )
 
@@ -52,15 +53,16 @@ def list_events(
     conversation_id: int,
     *,
     after_id: int = 0,
-    limit: int = 1000,
+    limit: int | None = None,
 ) -> list[dict]:
-    rows = conn.execute(
-        """SELECT * FROM conversation_events
-            WHERE conversation_id = ? AND id > ?
-            ORDER BY id ASC
-            LIMIT ?""",
-        (conversation_id, after_id, max(1, int(limit))),
-    ).fetchall()
+    sql = """SELECT * FROM conversation_events
+              WHERE conversation_id = ? AND id > ?
+              ORDER BY id ASC"""
+    params: list = [conversation_id, after_id]
+    if limit is not None:
+        sql += " LIMIT ?"
+        params.append(max(1, int(limit)))
+    rows = conn.execute(sql, tuple(params)).fetchall()
     return [_row_to_event(row) for row in rows]
 
 

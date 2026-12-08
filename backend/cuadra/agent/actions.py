@@ -99,6 +99,9 @@ def escalate_question(
         deal_id=int(deal["id"]),
         idempotency_key=f"{turn_key}:handoff",
     )
+    current = conversations.get_conversation(conn, int(conversation["id"]))
+    if current["status"] == "ACTIVE":
+        conversations.set_status(conn, int(conversation["id"]), "WAITING_TCP")
     return escalation
 
 

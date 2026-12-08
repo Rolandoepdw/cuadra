@@ -19,6 +19,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from cuadra.ai import guardrails, llm, offers, prompts, retrieval, tracing
+from cuadra.agent import events as ledger_events
 from cuadra.domain import catalog, conversations, escalations, events
 
 CASE_ID_PATTERN = re.compile(
@@ -589,6 +590,21 @@ def _operator_decision_reply(product: dict | None, kind: str) -> str:
     return prompts.TEMPLATES["mutation_rejected"]
 
 
+def _record_handoff_resolved(conn, escalation: dict, answer: str | None = None) -> None:
+    """Mirror the v1 resolution into the v2 ledger when the conversation is open."""
+    ledger_events.append_event(
+        conn,
+        int(escalation["conversation_id"]),
+        "handoff_resolved",
+        {
+            "escalation_id": int(escalation["id"]),
+            "answer": (answer or "")[:500],
+        },
+        actor="tcp",
+        idempotency_key=f"escalation:{int(escalation['id'])}:resolved",
+    )
+
+
 def notify_mutation_outcome(conn, mutation: dict, *, kind: str) -> list[tuple[int, int]]:
     """Answer the waiting client after the operator rejects or reverts a change.
 
@@ -635,6 +651,8 @@ def notify_mutation_outcome(conn, mutation: dict, *, kind: str) -> list[tuple[in
             conversations.set_status(conn, conversation_id, "ACTIVE")
         if escalation["status"] in escalations.OPEN_STATUSES:
             escalations.resolve(conn, int(escalation["id"]))
+        if outbound is not None:
+            _record_handoff_resolved(conn, escalation, answer=reply)
         events.log(
             conn,
             "bot",
@@ -711,6 +729,8 @@ def resume_escalations(
             conversations.set_context(conn, conversation_id, context)
         for escalation in group:
             escalations.resolve(conn, int(escalation["id"]))
+            if outbound is not None:
+                _record_handoff_resolved(conn, escalation, answer=answer)
             events.log(
                 conn,
                 "bot",

@@ -141,10 +141,25 @@ class V2RuntimeTests(unittest.TestCase):
         self.assertEqual(result.decision.move, Move.ASK_DATA)
         self.assertEqual(result.state["mode"], "CLOSING")
 
-    def test_composer_failure_does_not_enqueue(self):
+    def test_composer_failure_sends_a_safe_reply_and_alerts(self):
         async def failing(*_args):
             raise RuntimeError("model down")
 
-        with self.assertRaises(RuntimeError):
-            self._run(Understanding(intent=Intent.SMALL_TALK), compose=failing)
-        self.assertEqual(outbox.list_outbox(self.conn), [])
+        result = self._run(Understanding(intent=Intent.SMALL_TALK), compose=failing)
+
+        self.assertTrue(result.reply)
+        self.assertEqual(result.state["mode"], "DISCOVERY")
+        queued = outbox.list_outbox(self.conn)
+        self.assertEqual(len(queued), 1)
+        self.assertEqual(queued[0]["payload"], {"text": result.reply})
+        types = [
+            event["type"]
+            for event in events.list_events(self.conn, self.conversation_id)
+        ]
+        self.assertIn("composer_failed", types)
+        self.assertIn("message_outbound", types)
+        alert = self.conn.execute(
+            "SELECT * FROM alerts WHERE kind = 'composer_failed'"
+        ).fetchone()
+        self.assertIsNotNone(alert)
+        self.assertIn("RuntimeError", alert["details_json"])

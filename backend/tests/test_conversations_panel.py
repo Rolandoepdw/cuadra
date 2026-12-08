@@ -15,6 +15,8 @@ import unittest
 from pathlib import Path
 
 from cuadra import config, db
+from cuadra.agent import events as ledger_events
+from cuadra.agent import outbox
 from cuadra.domain import conversation_panel
 from cuadra.domain.errors import NotFound
 from cuadra.domain.pii import mask_phone
@@ -551,6 +553,43 @@ class CloseTests(ConversationPanelTestCase):
         finally:
             conn.close()
         self.assertEqual(processing, "PROCESSING")
+
+    def test_close_cancels_pending_outbox_and_send_jobs(self):
+        conn = db.connect()
+        try:
+            queued = outbox.enqueue(
+                conn,
+                conversation_id=1,
+                channel="telegram",
+                account_id="cuadra",
+                thread_id="1",
+                kind="text",
+                payload={"text": "respuesta pendiente"},
+                idempotency_key="close-with-outbox",
+            )
+            conn.execute(
+                """INSERT INTO jobs (type, payload_json, priority)
+                   VALUES ('send_message', ?, 5)""",
+                (json.dumps({"conversation_id": 1, "message_id": 1}),),
+            )
+            conn.commit()
+
+            conversation_panel.close(conn, 1)
+
+            message = outbox.get_message(conn, int(queued["id"]))
+            remaining = conn.execute(
+                "SELECT COUNT(*) FROM jobs WHERE type = 'send_message'"
+            ).fetchone()[0]
+            ledger_types = [
+                event["type"]
+                for event in ledger_events.list_events(conn, 1)
+            ]
+        finally:
+            conn.close()
+
+        self.assertEqual(message["status"], "CANCELLED")
+        self.assertEqual(remaining, 0)
+        self.assertIn("conversation_closed", ledger_types)
 
 
 if __name__ == "__main__":

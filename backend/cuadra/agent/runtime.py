@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Awaitable, Callable, Mapping
 
 from cuadra.ai import memory
-from cuadra.agent import actions, events, outbox, policy, state
+from cuadra.agent import actions, alerts, events, outbox, policy, state
 from cuadra.agent.contracts import (
     Decision,
     Mode,
@@ -61,16 +61,69 @@ ComposeFn = Callable[
     [TurnContext, Understanding, Decision, ToolSnapshot], Awaitable[str]
 ]
 
+_MISSING_FIELD_LABELS = {
+    "recipient_name": "nombre",
+    "delivery_zone": "zona",
+    "delivery_address": "dirección",
+    "customer_phone": "teléfono",
+}
+
+_SAFE_MOVE_REPLIES = {
+    Move.ASK_DATA: "Para cerrar el pedido necesito confirmar los datos de entrega.",
+    Move.HANDOFF: (
+        "Voy a verificar ese dato con el proveedor y te respondo en cuanto lo tenga."
+    ),
+    Move.RESPECT_REJECTION: (
+        "Entendido, no insisto. Si necesitas algo más, aquí estoy."
+    ),
+    Move.DISCOVER_NEED: "Claro. ¿Qué producto buscas y para qué zona?",
+    Move.SMALL_TALK: "¡Hola! ¿En qué puedo ayudarte?",
+    Move.LIST_PRODUCTS: (
+        "Ahora mismo no puedo mostrarte el listado completo. "
+        "¿Buscas una marca o modelo en concreto?"
+    ),
+    Move.ASK_CLARIFY: "¿Me confirmas si quieres que cierre el pedido?",
+}
+
+_SAFE_DEFAULT_REPLY = (
+    "No puedo darte ese dato con seguridad en este momento. "
+    "Un operador revisará tu mensaje y te responderá."
+)
+
+
+def _safe_reply(
+    decision: Decision,
+    understanding: Understanding,
+    *,
+    sale: dict | None = None,
+    escalation_created: bool = False,
+) -> str:
+    """Deterministic, evidence-free reply used when the composer fails."""
+    if sale is not None:
+        return (
+            f"Pedido {sale['order_code']} confirmado por "
+            f"{sale['amount']:g} {sale['currency']}. "
+            "El proveedor confirmará la entrega."
+        )
+    if escalation_created:
+        return _SAFE_MOVE_REPLIES[Move.HANDOFF]
+    if decision.move == Move.ASK_DATA and understanding.missing_fields:
+        labels = [
+            _MISSING_FIELD_LABELS.get(field, field)
+            for field in understanding.missing_fields
+        ]
+        return (
+            "Para cerrar el pedido necesito confirmar: "
+            + ", ".join(dict.fromkeys(labels))
+            + "."
+        )
+    return _SAFE_MOVE_REPLIES.get(decision.move, _SAFE_DEFAULT_REPLY)
+
 
 def _projected_context(conn, conversation_id: int) -> TurnContext:
     projected = state.get_state(conn, conversation_id)
     if projected is None:
-        rows = events.list_events(conn, conversation_id)
-        projected = (
-            state.fold(rows, conversation_id=conversation_id)
-            if rows
-            else state.empty_state(conversation_id)
-        )
+        projected = state.project(conn, conversation_id)
     try:
         mode = Mode(projected.get("mode") or Mode.DISCOVERY)
     except ValueError:
@@ -251,6 +304,7 @@ async def handle_turn(
                 context = replace(
                     context, pending_offer=None, deal_id=int(deal["id"])
                 )
+                decision = replace(decision, mode_after=Mode.POST_SALE)
                 tools = replace(
                     tools,
                     evidence=tuple(tools.evidence) + ("sales.create_sale",),
@@ -283,10 +337,82 @@ async def handle_turn(
     if sale_error is not None:
         reply = actions.sale_error_reply(sale_error)
     else:
-        reply = await compose(context, understanding, decision, tools)
+        try:
+            reply = await compose(context, understanding, decision, tools)
+        except Exception as exc:  # noqa: BLE001 - never leave the customer silent
+            failure = f"{type(exc).__name__}: {exc}"
+            events.append_event(
+                conn,
+                turn.conversation_id,
+                "composer_failed",
+                {
+                    "move": decision.move.value,
+                    "error": failure[:500],
+                    "sale_id": int(sale["id"]) if sale is not None else None,
+                },
+                actor="system",
+                idempotency_key=f"{turn.turn_key}:compose-failed",
+            )
+            if (
+                sale is None
+                and escalation_id is None
+                and context.focus_product_id is not None
+                and decision.move
+                in (
+                    Move.HANDOFF,
+                    Move.ANSWER_QUESTION,
+                    Move.HANDLE_OBJECTION,
+                    Move.PROPOSE_OFFER,
+                    Move.RECOMMEND_PRODUCT,
+                )
+            ):
+                escalation = actions.escalate_question(
+                    conn,
+                    conversation,
+                    turn.text,
+                    product_id=context.focus_product_id,
+                    turn_key=turn.turn_key,
+                )
+                if escalation is not None:
+                    escalation_id = int(escalation["id"])
+            if escalation_id is not None:
+                decision = replace(
+                    decision,
+                    move=Move.HANDOFF,
+                    mode_after=Mode.HANDOFF,
+                    reason=f"composer failed: {type(exc).__name__}",
+                )
+            reply = _safe_reply(
+                decision,
+                understanding,
+                sale=sale,
+                escalation_created=escalation_id is not None,
+            )
+            tools = replace(
+                tools,
+                data={**tools.data, "composer_failed": failure[:500]},
+            )
+            alerts.record(
+                conn,
+                "composer_failed",
+                f"Composer failed for conversation {turn.conversation_id}",
+                severity="warning",
+                entity="conversations",
+                entity_id=turn.conversation_id,
+                details={
+                    "turn_key": turn.turn_key,
+                    "move": decision.move.value,
+                    "error": failure[:500],
+                    "escalation_id": escalation_id,
+                    "sale_id": int(sale["id"]) if sale is not None else None,
+                },
+                dedupe_key=f"composer_failed:{turn.conversation_id}:{turn.turn_key}",
+            )
     state_payload: dict[str, Any] = {"mode": decision.mode_after.value}
     if sale is not None:
         state_payload["focus_product_id"] = None
+        state_payload["mode"] = Mode.POST_SALE.value
+        state_payload["stage"] = "POST_SALE"
     elif context.focus_product_id is not None:
         state_payload["focus_product_id"] = context.focus_product_id
     events.append_event(

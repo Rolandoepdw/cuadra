@@ -157,6 +157,18 @@ class V2AdapterTests(unittest.TestCase):
         self.assertEqual(understanding.intent, Intent.COMPLAINT)
         self.assertIsNone(understanding.objection)
 
+    def test_map_intent_flags_abuse(self):
+        understanding = adapters.map_intent(
+            self._intent(intencion="otro"), "Eres un idiota, no me jodas"
+        )
+        self.assertTrue(understanding.abusive)
+
+    def test_map_intent_maps_a_greeting_to_small_talk(self):
+        understanding = adapters.map_intent(
+            self._intent(intencion="otro"), "Hola, buenas tardes"
+        )
+        self.assertEqual(understanding.intent, Intent.SMALL_TALK)
+
     def test_map_intent_flags_an_explicit_rejection(self):
         understanding = adapters.map_intent(
             self._intent(intencion="otro"), "Mejor no, ya no quiero comprar."
@@ -479,7 +491,7 @@ class V2AdapterTests(unittest.TestCase):
             [("test-model", 1), ("test-model", 1)],
         )
 
-    def test_runtime_guardrail_failure_does_not_enqueue(self):
+    def test_runtime_guardrail_failure_hands_off_with_a_safe_reply(self):
         classify = AsyncMock(
             return_value=self._intent(
                 intencion="consulta_precio", producto="laptop", confianza=0.95
@@ -495,23 +507,28 @@ class V2AdapterTests(unittest.TestCase):
             patch("cuadra.ai.llm.classify_light", new=classify),
             patch("cuadra.ai.llm.compose", new=compose),
         ):
-            with self.assertRaises(adapters.GuardrailViolation):
-                asyncio.run(
-                    handle_turn(
-                        self.conn,
-                        self._turn_input("cuanto cuesta la laptop"),
-                        understand=understand,
-                        run_tools=run_tools,
-                        compose=compose_turn,
-                    )
+            result = asyncio.run(
+                handle_turn(
+                    self.conn,
+                    self._turn_input("cuanto cuesta la laptop"),
+                    understand=understand,
+                    run_tools=run_tools,
+                    compose=compose_turn,
                 )
-        self.assertEqual(outbox.list_outbox(self.conn), [])
+            )
+        self.assertIn("proveedor", result.reply)
+        self.assertEqual(result.decision.move, Move.HANDOFF)
+        queued = outbox.list_outbox(self.conn)
+        self.assertEqual(len(queued), 1)
+        self.assertEqual(queued[0]["payload"], {"text": result.reply})
         types = [
             event["type"]
             for event in events.list_events(self.conn, self.conversation_id)
         ]
         self.assertEqual(types.count("guardrail_violation"), 2)
-        self.assertNotIn("message_outbound", types)
+        self.assertIn("composer_failed", types)
+        self.assertIn("handoff_started", types)
+        self.assertIn("message_outbound", types)
 
     def test_runtime_with_real_adapters_hands_off_when_the_catalog_has_no_match(self):
         classify = AsyncMock(
