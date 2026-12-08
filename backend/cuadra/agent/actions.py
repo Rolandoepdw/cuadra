@@ -183,9 +183,7 @@ def confirm_sale(
 ) -> tuple[dict, dict, bool]:
     """Create the sale once, attach it to the active deal and win the deal."""
     existing = sales.active_sale_for_conversation(conn, int(conversation["id"]))
-    if existing is not None:
-        if int(existing["product_id"]) != int(product_id):
-            raise Invalid("another sale is already open for this conversation")
+    if existing is not None and int(existing["product_id"]) == int(product_id):
         if existing.get("deal_id") is not None:
             return existing, deals.get_deal(conn, int(existing["deal_id"])), False
         deal, _created = ensure_deal(

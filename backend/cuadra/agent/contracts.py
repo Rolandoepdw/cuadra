@@ -26,6 +26,7 @@ class Move(StrEnum):
     PROPOSE_OFFER = "PROPOSE_OFFER"
     RECOMMEND_PRODUCT = "RECOMMEND_PRODUCT"
     DISCOVER_NEED = "DISCOVER_NEED"
+    LIST_PRODUCTS = "LIST_PRODUCTS"
     SMALL_TALK = "SMALL_TALK"
     ASK_CLARIFY = "ASK_CLARIFY"
     HOLD = "HOLD"
@@ -58,6 +59,7 @@ class Understanding:
     evidence: tuple[str, ...] = ()
     rejected: bool = False
     confirms: bool = False
+    list_request: bool = False
     abusive: bool = False
     confidence: float = 0.0
 

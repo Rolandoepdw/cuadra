@@ -25,6 +25,9 @@ def select_move(context: TurnContext, understanding: Understanding) -> MoveChoic
     if understanding.intent == Intent.COMPLAINT:
         return MoveChoice(Move.HANDOFF, "complaint needs an operator")
 
+    if understanding.list_request and context.pending_offer is None:
+        return MoveChoice(Move.LIST_PRODUCTS, "catalog listing")
+
     # Answer a direct question only when the runtime has evidence for it.
     if understanding.is_question:
         if understanding.needs_evidence and not understanding.evidence:
@@ -48,6 +51,18 @@ def select_move(context: TurnContext, understanding: Understanding) -> MoveChoic
 
     # Closing: an offer exists; collect data or ask for confirmation.
     if context.pending_offer is not None:
+        pending_product_id = context.pending_offer.get("product_id")
+        requested_product_id = understanding.product_id or context.focus_product_id
+        if (
+            pending_product_id is not None
+            and requested_product_id is not None
+            and int(pending_product_id) != int(requested_product_id)
+        ):
+            return MoveChoice(
+                Move.PROPOSE_OFFER,
+                "customer switched product",
+                understanding.evidence,
+            )
         if understanding.missing_fields:
             return MoveChoice(Move.ASK_DATA, "offer is missing delivery data")
         if understanding.intent == Intent.BUY or understanding.confirms:

@@ -113,6 +113,24 @@ class V2AdapterTests(unittest.TestCase):
         )
         self.assertTrue(understanding.confirms)
 
+    def test_map_intent_flags_a_list_request_without_a_product(self):
+        understanding = adapters.map_intent(
+            self._intent(intencion="consulta_stock"), "¿Cuáles tienes disponibles?"
+        )
+        self.assertTrue(understanding.list_request)
+
+    def test_tools_list_request_returns_catalog_candidates(self):
+        run_tools = adapters.build_tools(self.conn, self.conversation)
+        understanding = Understanding(
+            intent=Intent.STOCK, list_request=True
+        )
+        snapshot = asyncio.run(
+            run_tools(TurnContext(mode=Mode.DISCOVERY), understanding)
+        )
+        self.assertTrue(snapshot.data.get("candidates"))
+        self.assertEqual(snapshot.data["candidates"][0]["id"], 1)
+        self.assertIn("catalog.list", snapshot.evidence)
+
     def test_map_intent_maps_a_price_complaint_to_objection(self):
         understanding = adapters.map_intent(
             self._intent(intencion="queja", confianza=0.55),

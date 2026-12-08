@@ -122,6 +122,30 @@ class BehaviorTests(unittest.TestCase):
         )
         self.assertEqual(affirmative.move, Move.CONFIRM_SALE)
 
+    def test_list_request_lists_products(self):
+        choice = behavior.select_move(
+            TurnContext(),
+            understanding(intent=Intent.STOCK, list_request=True),
+        )
+        self.assertEqual(choice.move, Move.LIST_PRODUCTS)
+
+        decision = policy.decide(
+            TurnContext(),
+            understanding(intent=Intent.STOCK, list_request=True),
+        )
+        self.assertEqual(decision.mode_after, Mode.RECOMMENDATION)
+
+    def test_pending_offer_switches_to_a_new_product(self):
+        choice = behavior.select_move(
+            TurnContext(
+                pending_offer={"product_id": 1, "quantity": 1},
+                focus_product_id=2,
+            ),
+            understanding(intent=Intent.BUY, product_query="ASUS"),
+        )
+        self.assertEqual(choice.move, Move.PROPOSE_OFFER)
+        self.assertEqual(choice.reason, "customer switched product")
+
     def test_product_advances_to_offer_and_small_talk_falls_through(self):
         product = behavior.select_move(
             TurnContext(focus_product_id=1, catalog_ready=True),

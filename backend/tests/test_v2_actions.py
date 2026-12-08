@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from cuadra import config, db
-from cuadra.agent import events, outbox
+from cuadra.agent import actions, events, outbox
 from cuadra.agent.contracts import Intent, Understanding
 from cuadra.agent.runtime import ToolSnapshot, TurnInput, handle_turn
 from cuadra.domain import conversations
@@ -23,6 +23,10 @@ class V2EscalationActionTests(unittest.TestCase):
             """INSERT INTO suppliers (id, name, telegram_id, delivery_zone)
                VALUES (1, 'TCP Uno', '111222333', 'La Habana')"""
         )
+        self.conn.execute("INSERT INTO zones (id, name, active) VALUES (1, 'Playa', 1)")
+        self.conn.execute(
+            "INSERT INTO supplier_delivery_zones (supplier_id, zone_id) VALUES (1, 1)"
+        )
         self.conn.execute(
             """INSERT INTO products
                (id, supplier_id, name, description, price, currency, commission,
@@ -30,6 +34,14 @@ class V2EscalationActionTests(unittest.TestCase):
                 status, specifications_json)
                VALUES (1, 1, 'Laptop Ultraligera', 'Laptop de prueba', 720.0,
                        'USD', 1.0, 'USD', 'FIXED', 3, 0, 'ACTIVE', '{}')"""
+        )
+        self.conn.execute(
+            """INSERT INTO products
+               (id, supplier_id, name, description, price, currency, commission,
+                commission_currency, commission_type, stock, stock_reserved,
+                status, specifications_json)
+               VALUES (2, 1, 'Teclado Redragon', 'Teclado de prueba', 45.0,
+                       'USD', 1.0, 'USD', 'FIXED', 5, 0, 'ACTIVE', '{}')"""
         )
         self.conn.commit()
         customer = conversations.get_or_create_customer(
@@ -126,6 +138,36 @@ class V2EscalationActionTests(unittest.TestCase):
         self.assertIsNotNone(result.escalation_id)
         self.assertEqual(
             self.conn.execute("SELECT COUNT(*) FROM escalations").fetchone()[0], 1
+        )
+
+    def test_second_product_can_create_a_second_open_sale(self):
+        slots = {
+            "recipient_name": "Ana Prueba",
+            "delivery_zone": "Playa",
+            "delivery_address": "Calle 1 #2",
+            "customer_phone": "55501234",
+        }
+        first, _deal, created_first = actions.confirm_sale(
+            self.conn,
+            self.conversation,
+            product_id=1,
+            quantity=1,
+            slots=slots,
+            turn_key="sale-1",
+        )
+        second, _deal2, created_second = actions.confirm_sale(
+            self.conn,
+            self.conversation,
+            product_id=2,
+            quantity=1,
+            slots=slots,
+            turn_key="sale-2",
+        )
+        self.assertTrue(created_first)
+        self.assertTrue(created_second)
+        self.assertNotEqual(first["id"], second["id"])
+        self.assertEqual(
+            self.conn.execute("SELECT COUNT(*) FROM sales").fetchone()[0], 2
         )
 
     def test_duplicate_turn_does_not_create_a_second_escalation(self):

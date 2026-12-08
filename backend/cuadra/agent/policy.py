@@ -13,7 +13,7 @@ def next_mode(context: TurnContext, move: Move) -> Mode:
         return Mode.OBJECTION
     if move in (Move.ASK_DATA, Move.CONFIRM_SALE):
         return Mode.CLOSING
-    if move in (Move.PROPOSE_OFFER, Move.RECOMMEND_PRODUCT):
+    if move in (Move.PROPOSE_OFFER, Move.RECOMMEND_PRODUCT, Move.LIST_PRODUCTS):
         return Mode.RECOMMENDATION
     if move == Move.DISCOVER_NEED:
         return Mode.DISCOVERY

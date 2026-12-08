@@ -22,7 +22,7 @@ from cuadra.ai.tools import memory as memory_tools
 from cuadra.ai.tools import sales as sales_tools
 from cuadra.ai.turn.guards import _guard_context
 from cuadra.agent import events, model_gateway
-from cuadra.agent.contracts import Intent, TurnContext, Understanding
+from cuadra.agent.contracts import Intent, Move, TurnContext, Understanding
 from cuadra.agent.errors import GuardrailViolation
 from cuadra.agent.runtime import ToolSnapshot
 from cuadra.domain import catalog, conversations
@@ -50,6 +50,12 @@ _REJECTION = re.compile(
     r"\bya\s+no\b|"
     r"\bd[eé]jalo\b|"
     r"\bolv[ií]dalo\b",
+    re.IGNORECASE,
+)
+
+_LIST_REQUEST = re.compile(
+    r"\b(?:cu[aá]les|qu[eé] tienes|listado|cat[aá]logo|opciones|"
+    r"disponibles|mu[eé]strame|dame una lista)\b",
     re.IGNORECASE,
 )
 
@@ -120,6 +126,8 @@ def map_intent(intent: llm.Intent, text: str = "") -> Understanding:
         needs_evidence=is_question,
         rejected=bool(_REJECTION.search(text or "")),
         confirms=bool(_AFFIRMATIVE.match(text or "")),
+        list_request=bool(_LIST_REQUEST.search(text or ""))
+        and not intent.producto,
         confidence=float(intent.confianza),
     )
 
@@ -175,6 +183,25 @@ def build_tools(conn, conversation, *, registry=None):
         product_id = understanding.product_id or context.focus_product_id
         candidates: list[dict] = []
 
+        if understanding.list_request and not query:
+            rows = catalog.list_products(conn, status="ACTIVE")[:5]
+            candidates = [
+                {
+                    "id": int(product["id"]),
+                    "name": product["name"],
+                    "categories": list(product.get("categories") or []),
+                    "price": float(product["price"]),
+                    "currency": product["currency"],
+                    "stock": catalog.available_units(product),
+                    "status": product["status"],
+                    "availability": catalog.availability_of(product),
+                    "highlights": catalog.product_highlights(product),
+                }
+                for product in rows
+            ]
+            data["candidates"] = candidates
+            evidence.append("catalog.list")
+
         if query:
             search = tools.run("catalog.search", {"query": query, "limit": 5}, frame)
             if search.ok and isinstance(search.data, dict):
@@ -188,7 +215,7 @@ def build_tools(conn, conversation, *, registry=None):
             else:
                 errors.append(_tool_error(search))
 
-        if product_id is not None:
+        if product_id is not None and not understanding.list_request:
             detail = tools.run("catalog.get", {"product_id": int(product_id)}, frame)
             if detail.ok and isinstance(detail.data, dict):
                 data["focus_product_id"] = int(product_id)
@@ -199,7 +226,11 @@ def build_tools(conn, conversation, *, registry=None):
             else:
                 errors.append(_tool_error(detail))
 
-        if product_id is not None and understanding.intent == Intent.STOCK:
+        if (
+            product_id is not None
+            and understanding.intent == Intent.STOCK
+            and not understanding.list_request
+        ):
             stock = tools.run(
                 "catalog.check_stock",
                 {"product_id": int(product_id), "quantity": int(understanding.quantity or 1)},
@@ -337,6 +368,12 @@ def build_compose(conn, conversation, text: str):
         )
         if understanding.missing_fields:
             extra += " Datos que faltan: " + ", ".join(understanding.missing_fields) + "."
+        if decision.move == Move.LIST_PRODUCTS:
+            extra += (
+                " Lista los productos candidatos de la evidencia en una lista "
+                "compacta, con nombre y precio exacto. No inventes productos ni "
+                "precios."
+            )
         send = model_gateway.chat_fn(
             conn, conversation_id=int(conversation["id"])
         )
