@@ -73,6 +73,30 @@ class V2SeedTests(unittest.TestCase):
         self.assertEqual(statuses["PAUSED"], 1)
         self.assertEqual(statuses["ACTIVE"], 21)
 
+    def test_conversation_reset_on_an_empty_catalog_seeds_it(self):
+        customer = conversations.get_or_create_customer(
+            self.conn, "telegram", "empty-catalog", "Cliente Vacío"
+        )
+        conversation = conversations.get_or_create_open_conversation(
+            self.conn, int(customer["id"]), "telegram", identity="userbot"
+        )
+        conversations.add_message(
+            self.conn,
+            int(conversation["id"]),
+            "INBOUND",
+            "customer",
+            body="Hola",
+        )
+        self.assertEqual(self._count("products"), 0)
+        manifest = self.seed_v2.reset_conversations(
+            self.conn, self.catalog, self.secrets
+        )
+        self.assertEqual(manifest["products"], 25)
+        self.assertEqual(self._count("suppliers"), 1)
+        self.assertEqual(self._count("zones"), 8)
+        self.assertEqual(self._count("customers"), 0)
+        self.assertEqual(self._count("conversations"), 0)
+
     def test_conversation_reset_preserves_the_catalog_and_models(self):
         self.seed_v2.seed(self.conn, self.catalog, self.secrets)
         self.conn.execute(

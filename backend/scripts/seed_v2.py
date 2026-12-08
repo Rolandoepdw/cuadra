@@ -296,12 +296,31 @@ def seed(conn, catalog: dict, secrets: dict) -> dict:
                     (product_id, zone_ids[zone_name]),
                 )
     conn.commit()
+    expected_products = len(catalog["products"])
+    actual_products = conn.execute(
+        "SELECT COUNT(*) FROM products WHERE supplier_id = ?",
+        (supplier_id,),
+    ).fetchone()[0]
+    if actual_products < expected_products:
+        raise RuntimeError(
+            f"seed incomplete: expected {expected_products} products, "
+            f"found {actual_products}"
+        )
     return {
         "supplier_id": supplier_id,
         "zones": len(zone_ids),
         "categories": len(category_ids),
-        "products": len(product_ids),
+        "products": actual_products,
     }
+
+
+def reset_conversations(conn, catalog: dict, secrets: dict) -> dict:
+    """Clear conversations and guarantee that the base catalog exists."""
+    cleared = _clear_conversations(conn)
+    manifest = seed(conn, catalog, secrets)
+    sales.set_sale_mode(conn, "autonomous")
+    settings.set(conn, settings.DELIVERY_TRANSPORT_POLICY, "coordinated")
+    return {**manifest, "cleared": cleared}
 
 
 def main() -> int:
@@ -348,15 +367,15 @@ def main() -> int:
         try:
             applied = db.apply_migrations(conn)
             if args.reset_conversations:
-                cleared = _clear_conversations(conn)
-                manifest = None
+                manifest = reset_conversations(conn, catalog, secrets)
+                cleared = manifest.pop("cleared")
             else:
                 cleared = _clear_data(conn) if args.reset else []
                 manifest = seed(conn, catalog, secrets)
-                if args.engine:
-                    flags.set_engine(conn, args.engine)
-                sales.set_sale_mode(conn, "autonomous")
-                settings.set(conn, settings.DELIVERY_TRANSPORT_POLICY, "coordinated")
+            if args.engine:
+                flags.set_engine(conn, args.engine)
+            sales.set_sale_mode(conn, "autonomous")
+            settings.set(conn, settings.DELIVERY_TRANSPORT_POLICY, "coordinated")
         finally:
             conn.close()
     finally:
@@ -366,18 +385,15 @@ def main() -> int:
         print(f"cleared {len(cleared)} tables")
     if applied:
         print(f"migrations applied: {', '.join(applied)}")
-    if manifest is None:
-        print("conversations reset; catalog, models and settings preserved")
-    else:
-        print(
-            f"seeded supplier #{manifest['supplier_id']} "
-            f"({catalog['supplier']['name']} / "
-            f"{catalog['supplier'].get('business_alias', '')})"
-        )
-        print(
-            f"zones={manifest['zones']} categories={manifest['categories']} "
-            f"products={manifest['products']}"
-        )
+    print(
+        f"seeded supplier #{manifest['supplier_id']} "
+        f"({catalog['supplier']['name']} / "
+        f"{catalog['supplier'].get('business_alias', '')})"
+    )
+    print(
+        f"zones={manifest['zones']} categories={manifest['categories']} "
+        f"products={manifest['products']}"
+    )
     return 0
 
 
