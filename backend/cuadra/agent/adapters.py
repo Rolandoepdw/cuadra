@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from cuadra import config
@@ -344,10 +344,21 @@ def build_compose(conn, conversation, text: str):
             legacy_context,
             product_source="intent",
         )
+        latest_sale = conn.execute(
+            """SELECT * FROM sales WHERE conversation_id = ?
+                ORDER BY id DESC LIMIT 1""",
+            (int(conversation["id"]),),
+        ).fetchone()
+        if latest_sale is not None:
+            tools = replace(
+                tools, data={**tools.data, "sale": dict(latest_sale)}
+            )
         sale = tools.data.get("sale")
-        if isinstance(sale, dict) and sale.get("amount") is not None:
-            # The confirmation may quote the sale total, not only the unit price.
-            guard_context["quoted_prices"].append(sale["amount"])
+        if isinstance(sale, dict):
+            guard_context["sale"] = sale
+            if sale.get("amount") is not None:
+                # The confirmation may quote the sale total, not only the unit price.
+                guard_context["quoted_prices"].append(sale["amount"])
         messages, _ = ContextBuilder(
             conn,
             conversation,

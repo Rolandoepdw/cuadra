@@ -17,7 +17,7 @@ from cuadra.agent.contracts import (
     Understanding,
 )
 from cuadra.agent.runtime import TurnInput, handle_turn
-from cuadra.ai import llm
+from cuadra.ai import guardrails, llm
 from cuadra.domain import conversations
 
 
@@ -323,6 +323,21 @@ class V2AdapterTests(unittest.TestCase):
         )
         types = [event["type"] for event in events.list_events(self.conn, self.conversation_id)]
         self.assertIn("guardrail_violation", types)
+
+    def test_internal_field_names_are_rejected(self):
+        ok, reason = guardrails.validate_reply(
+            "La zona_entrega es Playa.", {}
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "internal_key")
+
+    def test_delivered_order_cannot_be_reported_as_pending_dispatch(self):
+        ok, reason = guardrails.validate_reply(
+            "Tu pedido V-000001 ya fue entregado y está pendiente de despacho.",
+            {"sale": {"status": "DELIVERED"}},
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "order_status")
 
     def test_compose_retries_a_supplier_promise_without_escalation(self):
         understanding, snapshot = self._price_snapshot()

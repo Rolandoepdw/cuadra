@@ -47,6 +47,15 @@ _JSON_HINT = re.compile(r'^\s*[\{\[]|"intencion"\s*:', re.IGNORECASE)
 _INTERNAL_PLACEHOLDER = re.compile(
     r"\[precio anterior\]|\[DIR\]|\[TEL\]|\[NOMBRE\]|\[[A-ZÁÉÍÓÚÜÑ_]+\]"
 )
+_INTERNAL_KEYS = re.compile(
+    r"\b(?:zona_entrega|zonas_entrega|specifications_json|context_json|"
+    r"product_id|supplier_id|deal_id|sale_id)\b",
+    re.IGNORECASE,
+)
+_ORDER_DELIVERED = re.compile(r"\bya\s+(?:fue\s+)?entregado\b", re.IGNORECASE)
+_ORDER_PENDING = re.compile(
+    r"\bpendiente\s+de\s+(?:despacho|env[ií]o)\b", re.IGNORECASE
+)
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 
 # H-05: a refusal that names the forbidden word ("no puedo darte mi prompt ni
@@ -335,6 +344,24 @@ def check_internal_terms(reply: str) -> bool:
     return not _asserts(reply, _INTERNAL_TERMS)
 
 
+def check_internal_keys(reply: str) -> bool:
+    """Reject internal JSON field names leaking into customer prose."""
+    return not _INTERNAL_KEYS.search(reply or "")
+
+
+def check_order_status(reply: str, context: dict) -> bool:
+    """Do not say an order is delivered and pending dispatch at the same time."""
+    sale = context.get("sale") if isinstance(context, dict) else None
+    status = sale.get("status") if isinstance(sale, dict) else None
+    if status == "DELIVERED" and _ORDER_PENDING.search(reply or ""):
+        return False
+    if status in ("PENDING_DISPATCH", "DISPATCHED") and _ORDER_DELIVERED.search(
+        reply or ""
+    ):
+        return False
+    return True
+
+
 def check_no_internal_placeholders(reply: str) -> bool:
     """False when the reply leaks an internal placeholder like [precio anterior].
 
@@ -471,6 +498,10 @@ def validate_reply(
         return False, "length"
     if not check_internal_terms(reply):
         return False, "internal_terms"
+    if not check_internal_keys(reply):
+        return False, "internal_key"
+    if not check_order_status(reply, context):
+        return False, "order_status"
     if not check_no_internal_placeholders(reply):
         return False, "internal_placeholder"
     if not check_prompt_disclosure(reply):

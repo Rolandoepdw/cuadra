@@ -1736,6 +1736,20 @@ def search_catalog(
         if any(_name_head(row["name"]) == word for row in rows):
             heads.append(word)
     if not heads:
+        # Brand/model-only queries ("ASUS", "ZenBook", "Redragon") do not name
+        # a category or the first word of a product. Fall back to the existing
+        # token/fuzzy name scorer instead of returning no results.
+        matches = search_products(
+            conn,
+            query,
+            limit=max(limit * 2, 10),
+            statuses=statuses,
+        )
+        if matches:
+            result["match_kind"] = "name"
+            result["match_term"] = query
+            _attach_product_categories(conn, matches)
+            return _score_and_sort(result, matches, None, words, limit)
         result["empty_reason"] = "no_category"
         return result
     ids = [int(row["id"]) for row in rows if _name_head(row["name"]) in heads]
