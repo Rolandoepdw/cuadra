@@ -322,15 +322,16 @@ def create_sale(
         zone_id=zone["id"],
     )
 
+    commission_rate = float(product.get("commission") or 0.0)
     with conn:
         cur = conn.execute(
             """INSERT INTO sales (
                    conversation_id, product_id, supplier_id, customer_id,
                    quantity, amount, currency, commission_type, commission,
-                   commission_currency, recipient_name, delivery_zone,
-                   delivery_zone_id, delivery_address, customer_phone,
-                   status, source, context_json
-               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   commission_rate, commission_currency, recipient_name,
+                   delivery_zone, delivery_zone_id, delivery_address,
+                   customer_phone, status, source, context_json
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 conversation_id,
                 product_id,
@@ -341,6 +342,7 @@ def create_sale(
                 product["currency"],
                 ctype,
                 earned,
+                commission_rate,
                 ccurrency,
                 recipient,
                 zone["name"],
@@ -374,7 +376,7 @@ def create_sale(
                 total,
                 product["currency"],
                 ctype,
-                float(product.get("commission") or 0.0),
+                commission_rate,
                 earned,
                 ccurrency,
                 payout,
@@ -472,13 +474,23 @@ def update_sale_quantity(
         raise Invalid("not enough stock")
 
     # B-02: recalculate from the sale's frozen snapshot, never from the live
-    # catalog. `amount` and `commission` are totals; the unit price is derived
-    # from the original quantity so a later catalog mutation cannot rewrite an
-    # already accepted sale.
+    # catalog. `amount` and `commission` are totals; `commission_rate` is the
+    # original per-unit amount (FIXED) or percentage (PERCENT). Never derive the
+    # rate from the total: with a base quantity greater than one that would
+    # multiply the commission on every edit.
+    frozen_rate = sale.get("commission_rate")
+    if frozen_rate is None:
+        ledger = get_ledger(conn, sale_id)
+        if ledger is not None and ledger.get("commission_rate") is not None:
+            frozen_rate = float(ledger["commission_rate"])
+        else:
+            frozen_rate = float(sale["commission"] or 0.0) / max(
+                1, int(sale["quantity"] or 1)
+            )
     snapshot = {
         "price": float(sale["amount"]) / max(1, int(sale["quantity"] or 1)),
         "currency": sale["currency"],
-        "commission": sale["commission"],
+        "commission": frozen_rate,
         "commission_type": sale["commission_type"],
         "commission_currency": sale["commission_currency"],
     }

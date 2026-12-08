@@ -64,7 +64,7 @@ class ProductIn(BaseModel):
     commission: float = Field(ge=0)
     commission_currency: Literal["USD", "CUP"] = "USD"
     commission_type: Literal["FIXED", "PERCENT"] = "FIXED"
-    stock: int | None = None
+    stock: int | None = Field(default=None, ge=0)
     status: Literal["ACTIVE", "OUT_OF_STOCK", "PAUSED", "REMOVED"] = "ACTIVE"
     specifications: dict = Field(default_factory=dict)
     # Empty = inherit the supplier's zones. Non-empty = restrict this product to
@@ -82,7 +82,7 @@ class ProductPatch(BaseModel):
     commission: float | None = Field(default=None, ge=0)
     commission_currency: Literal["USD", "CUP"] | None = None
     commission_type: Literal["FIXED", "PERCENT"] | None = None
-    stock: int | None = None
+    stock: int | None = Field(default=None, ge=0)
     status: Literal["ACTIVE", "OUT_OF_STOCK", "PAUSED", "REMOVED"] | None = None
     specifications: dict | None = None
     delivery_zone_ids: list[int] | None = None

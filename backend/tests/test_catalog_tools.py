@@ -131,6 +131,27 @@ class CatalogToolsTestCase(unittest.TestCase):
         self.assertEqual(updated["categories"], ["accesorios"])
         self.assertEqual(updated["category_id"], 3)
 
+    def test_product_stock_rejects_negative_values(self):
+        with self.assertRaises(catalog.Invalid):
+            catalog.update_product(self.conn, 2, {"stock": -1})
+        self.assertEqual(catalog.get_product(self.conn, 2)["stock"], 25)
+
+    def test_product_stock_cannot_drop_below_reserved_units(self):
+        self.conn.execute(
+            "UPDATE products SET stock_reserved = 2 WHERE id = 2"
+        )
+        self.conn.commit()
+
+        with self.assertRaisesRegex(catalog.Invalid, "reserved"):
+            catalog.update_product(self.conn, 2, {"stock": 1})
+
+        product = catalog.get_product(self.conn, 2)
+        self.assertEqual(product["stock"], 25)
+        self.assertEqual(product["stock_reserved"], 2)
+
+        updated = catalog.update_product(self.conn, 2, {"stock": 2})
+        self.assertEqual(updated["stock"], 2)
+
     # -------------------------------------------------------------- ranking
     def test_accessories_for_a_laptop_do_not_list_the_laptop(self):
         found = catalog.search_catalog(self.conn, "accesorios para laptop")

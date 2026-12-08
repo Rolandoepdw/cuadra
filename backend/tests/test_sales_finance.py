@@ -215,6 +215,37 @@ class ReservationTests(Phase3TestCase):
         self.assertEqual(ledger["commission_currency"], "USD")
         self.assertEqual(self.product(1)["stock_reserved"], 2)
 
+    def test_quantity_update_keeps_a_fixed_rate_frozen_from_two_to_three(self):
+        # DOM-01: with a base quantity > 1, the old code fed the total
+        # commission into the per-unit rate and tripled the payout.
+        sale = self.create_sale(product_id=1, quantity=2)
+
+        updated = sales.update_sale_quantity(self.conn, sale["id"], 3)
+
+        self.assertEqual(updated["quantity"], 3)
+        self.assertEqual(updated["amount"], 300.0)
+        self.assertEqual(updated["commission"], 30.0)
+        self.assertEqual(updated["commission_rate"], 10.0)
+        ledger = sales.get_ledger(self.conn, sale["id"])
+        self.assertEqual(ledger["sale_total"], 300.0)
+        self.assertEqual(ledger["commission_rate"], 10.0)
+        self.assertEqual(ledger["commission_earned"], 30.0)
+        self.assertEqual(ledger["supplier_payout"], 270.0)
+
+    def test_quantity_update_keeps_a_percent_rate_frozen(self):
+        sale = self.create_sale(product_id=3)
+
+        updated = sales.update_sale_quantity(self.conn, sale["id"], 2)
+
+        self.assertEqual(updated["amount"], 400.0)
+        self.assertEqual(updated["commission"], 40.0)
+        self.assertEqual(updated["commission_rate"], 10.0)
+        ledger = sales.get_ledger(self.conn, sale["id"])
+        self.assertEqual(ledger["sale_total"], 400.0)
+        self.assertEqual(ledger["commission_rate"], 10.0)
+        self.assertEqual(ledger["commission_earned"], 40.0)
+        self.assertEqual(ledger["supplier_payout"], 360.0)
+
     def test_quantity_update_uses_the_sale_snapshot(self):
         sale = self.create_sale(product_id=1)
         # The TCP mutates the catalog after the sale was accepted.

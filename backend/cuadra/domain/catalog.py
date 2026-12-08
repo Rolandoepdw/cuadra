@@ -1019,7 +1019,13 @@ def _validate_product_fields(conn, data: dict, *, partial: bool) -> dict:
         fields["category_id"] = data["category_id"]
 
     if "stock" in data and data["stock"] is not None:
-        fields["stock"] = int(data["stock"])
+        value = data["stock"]
+        _require(
+            isinstance(value, int) and not isinstance(value, bool),
+            "'stock' must be an integer",
+        )
+        _require(value >= 0, "'stock' must be >= 0")
+        fields["stock"] = int(value)
 
     if "description" in data:
         fields["description"] = data["description"]
@@ -1090,6 +1096,13 @@ def update_product(conn, product_id: int, data: dict) -> dict:
         bool(fields) or zone_ids is not None or categories_changed,
         "nothing to update",
     )
+    if "stock" in fields:
+        reserved = int(product.get("stock_reserved") or 0)
+        if int(fields["stock"]) < reserved:
+            raise Invalid(
+                f"stock cannot be below the {reserved} reserved unit(s); "
+                "cancel or deliver those sales first"
+            )
     if fields:
         clause, values = _set_clause(fields)
         conn.execute(
