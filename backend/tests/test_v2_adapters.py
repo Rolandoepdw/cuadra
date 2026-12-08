@@ -119,6 +119,16 @@ class V2AdapterTests(unittest.TestCase):
         )
         self.assertTrue(understanding.list_request)
 
+    def test_map_intent_flags_a_generic_discovery_as_list_request(self):
+        understanding = adapters.map_intent(
+            self._intent(
+                intencion="consulta_dato",
+                datos_faltantes=["especificación", "modelo", "precio"],
+            ),
+            "Hola, busco una laptop para trabajo",
+        )
+        self.assertTrue(understanding.list_request)
+
     def test_tools_list_request_returns_catalog_candidates(self):
         run_tools = adapters.build_tools(self.conn, self.conversation)
         understanding = Understanding(

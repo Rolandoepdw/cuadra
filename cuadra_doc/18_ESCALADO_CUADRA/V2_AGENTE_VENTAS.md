@@ -774,7 +774,7 @@ Selector
 > operativo completo (turno, outbox, venta, despacho y escalación) pasa con
 > adaptadores falsos. El smoke real a un chat propio pasó: mensajes de cliente,
 > venta despachada al TCP, escalación enviada y turno con el modelo real.
-> Suite: 810 tests. El mundo v2 tiene seed realista con 25 productos, 8 zonas
+> Suite: 811 tests. El mundo v2 tiene seed realista con 25 productos, 8 zonas
 > y el TCP `@rolandopl`; el engine v1/v2 se cambia desde el dashboard global y
 > por conversación.
 | `backend/cuadra/config.py` | Modificar | Flags `AGENT_V2`, `WHATSAPP_ENABLED`, `WHATSAPP_GROUPS_ENABLED`, lista de modelos y pin, deadlines, presupuesto, trace/debug, Postgres URL futura. |

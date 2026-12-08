@@ -55,7 +55,7 @@ _REJECTION = re.compile(
 
 _LIST_REQUEST = re.compile(
     r"\b(?:cu[aá]les|qu[eé] tienes|listado|cat[aá]logo|opciones|"
-    r"disponibles|mu[eé]strame|dame una lista)\b",
+    r"disponibles|mu[eé]strame|dame una lista|busco|buscando|necesito)\b",
     re.IGNORECASE,
 )
 
